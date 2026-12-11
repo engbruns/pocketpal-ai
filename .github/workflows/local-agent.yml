@@ -1,4 +1,4 @@
-name: Local Agent Android APK
+name: Local Agent Android APK (native core)
 on:
   workflow_dispatch:
   push:

@@ -55,7 +55,7 @@ export const LocalAgentScreen=observer(()=>{
       <Text variant="bodySmall">Model: {modelStore.activeModel?.name??'Not loaded'}</Text>
       <Button mode="contained" disabled={busy||modelStore.isGenerationBusy} onPress={()=>void start('agent')}>Открыть чат агента</Button>
       <Button onPress={()=>nav.navigate(ROUTES.MODELS)}>Модели</Button>
-      {NativeDevCenter?<Button mode="outlined" disabled={busy||modelStore.isGenerationBusy} onPress={()=>NativeDevCenter.open()}>Dev Center · обновления и журнал</Button>:null}
+      {NativeDevCenter?<Button mode="outlined" disabled={busy||modelStore.isGenerationBusy} onPress={()=>NativeDevCenter?.open()}>Dev Center · обновления и журнал</Button>:null}
     </Card.Content></Card>
     <Card><Card.Content style={styles.gap}>
       <Text variant="titleMedium">Терминал</Text>
