@@ -906,6 +906,7 @@ export const useChatSession = (
     }
 
     let undone: UndoneSend | undefined;
+    const webRequestState: {blocked?: string} = {};
     try {
       const events = runAgent({
         engine,
@@ -915,7 +916,7 @@ export const useChatSession = (
         talentLookup: name => {
           if(!palTalents.includes(name))return undefined;
           const handler=talentRegistry.get(name);
-          return handler&&WEB_NAMES.includes(name)?reviewWebRequest(handler):handler;
+          return handler&&WEB_NAMES.includes(name)?reviewWebRequest(handler,webRequestState):handler;
         },
         triggerMarkers,
         messageId: messageInfo.id,

@@ -107,14 +107,20 @@ async function workspace(args: Record<string, unknown>, signal?: AbortSignal) {
     default: throw new Error('Unsupported workspace action.');
   }
 }
-export function reviewWebRequest(handler:TalentEngine):TalentEngine {
+export function reviewWebRequest(handler:TalentEngine, state: {blocked?: string} = {}):TalentEngine {
   return {name:handler.name,toToolDefinition:()=>handler.toToolDefinition(),execute:(args,ctx)=>serial(async()=>{
+    if(state.blocked) return err(new Error(state.blocked));
     const field=handler.name==='web_search'?'query':'url';
     const value=args[field];
     if(typeof value!=='string'||!value.trim()||value.length>2000) throw new Error('Invalid web request.');
     await confirm('Отправить запрос в интернет?',value,ctx?.signal);
     check(ctx?.signal);
-    return handler.execute({[field]:value},ctx);
+    const result = await handler.execute({[field]:value},ctx);
+    if(handler.name==='web_search' && result.type==='error' && /request failed \((401|403)\)/.test(result.errorMessage)){
+      state.blocked = result.errorMessage + '. Search authorization or access failed. Do not retry during this task; check the search provider settings.';
+      return err(new Error(state.blocked));
+    }
+    return result;
   })};
 }
 export class WorkspaceEngine implements TalentEngine {

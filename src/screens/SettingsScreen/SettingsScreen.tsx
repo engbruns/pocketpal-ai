@@ -71,6 +71,7 @@ import {
 } from '../../store';
 import {authService} from '../../services';
 import type {SearchProviderId} from '../../services/search/types';
+import {createSearchProvider} from '../../services/search';
 import {
   ASR_DISK_HEADROOM_FACTOR,
   ASR_INSUFFICIENT_STORAGE,
@@ -347,6 +348,23 @@ export const SettingsScreen: React.FC = observer(() => {
     // Otherwise, keep the user's current flash attention preference
   };
 
+  const [testingSearch, setTestingSearch] = useState(false);
+  const testSearchConnection = async () => {
+    if(testingSearch || !searchProviderStore.canSearch) return;
+    const id = searchProviderStore.activeProviderId;
+    const ru = uiStore.language === 'ru';
+    const label = searchProviderStore.providers.find(p=>p.id===id)?.label ?? id;
+    setTestingSearch(true);
+    try {
+      const provider = createSearchProvider(id, () => searchProviderStore.getKey(id));
+      const hits = await provider.search('Espressif ESP32 documentation', {maxResults:1});
+      Alert.alert(label, ru ? 'Подключение успешно. Результатов: '+hits.length : 'Connection successful. Results: '+hits.length);
+    } catch(e) {
+      const message = e instanceof Error ? e.message : '';
+      const status = /request failed \((\d{3})\)/.exec(message)?.[1];
+      Alert.alert(label, status ? 'HTTP '+status+(status==='401' ? (ru ? ' — ошибка авторизации' : ' — authorization failed') : '') : (ru ? 'Не удалось проверить подключение' : 'Connection test failed'));
+    } finally {setTestingSearch(false);}
+  };
   const activeSearchProvider = searchProviderStore.providers.find(
     p => p.id === searchProviderStore.activeProviderId,
   );
@@ -1525,6 +1543,13 @@ export const SettingsScreen: React.FC = observer(() => {
                       : l10n.settings.internetSearch.setKeyButton}
                   </Button>
                 </View>
+
+                <Button mode="outlined" icon="connection" loading={testingSearch} disabled={testingSearch || !searchProviderStore.canSearch} onPress={()=>void testSearchConnection()}>
+                  {uiStore.language === 'ru' ? 'Проверить подключение' : 'Test connection'}
+                </Button>
+                <Text variant="labelSmall" style={styles.textDescription}>
+                  {uiStore.language === 'ru' ? 'Отправляет один тестовый поисковый запрос провайдеру и может расходовать кредит API.' : 'Sends one test search to the provider and may use an API credit.'}
+                </Text>
 
                 {/* Result-count control */}
                 <Divider style={styles.divider} />

@@ -37,6 +37,15 @@ describe('TavilyProvider', () => {
     ]);
   });
 
+  it('sends the trimmed API key only in the Authorization header', async () => {
+    (global.fetch as jest.Mock).mockReturnValue(okJson({results: []}));
+    await new TavilyProvider(() => ' test-key ').search('test', {maxResults: 1});
+    const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(url).toBe('https://api.tavily.com/search');
+    expect(init.headers.Authorization).toBe('Bearer test-key');
+    expect(JSON.parse(init.body)).toEqual({query: 'test', max_results: 1, search_depth: 'basic'});
+  });
+
   it('keeps url and title when snippet is empty', async () => {
     (global.fetch as jest.Mock).mockReturnValue(
       okJson({results: [{title: 'T', url: 'https://e.com/x'}]}),

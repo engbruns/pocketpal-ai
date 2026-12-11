@@ -27,9 +27,8 @@ export class TavilyProvider implements SearchProvider {
       'https://api.tavily.com/search',
       {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json', Authorization: `Bearer ${key}`},
         body: JSON.stringify({
-          api_key: key,
           query,
           max_results: opts.maxResults,
           search_depth: 'basic',
