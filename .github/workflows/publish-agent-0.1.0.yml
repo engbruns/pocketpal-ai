@@ -1,0 +1,42 @@
+name: Publish verified Local Agent 0.1.0 test APK
+on:
+  push:
+    branches: [publish-agent-0.1.0]
+    paths:
+      - '.github/workflows/publish-agent-0.1.0.yml'
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'engbruns/pocketpal-ai'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download successful existing build
+        uses: actions/download-artifact@v4
+        with:
+          name: local-agent-0.1.0-test-apk
+          run-id: 48746868756
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Verify exact APK
+        run: |
+          set -euo pipefail
+          cd dist
+          echo '2ef487ae549f77b4a26e2b220cb794f8b7449bd74bd948c5e054893290c202a1  app-prod-release.apk' | sha256sum -c -
+          unzip -tq app-prod-release.apk
+          mv app-prod-release.apk Local-Agent-Android-0.1.0.apk
+          sha256sum Local-Agent-Android-0.1.0.apk > SHA256SUMS.txt
+      - name: Publish test prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: engbruns/pocketpal-ai
+        run: |
+          set -euo pipefail
+          gh release create local-agent-v0.1.0 \
+            --target aa5195e9d738a9473d5b8b74809670a200440e94 \
+            --title "Local Agent Android 0.1.0 — test build" \
+            --prerelease \
+            --notes "Existing successful Android build 48746868756. Test/debug signing only; device acceptance pending. APK SHA-256 verified against the downloaded build artifact. No recompilation." \
+            dist/Local-Agent-Android-0.1.0.apk dist/SHA256SUMS.txt
