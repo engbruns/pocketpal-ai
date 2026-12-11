@@ -98,36 +98,21 @@ export const createStyles = ({
       paddingTop: 20,
       paddingBottom: 8,
     },
-    modeBar: {
-      flexDirection:'row',
-      flexWrap:'wrap',
-      alignItems:'center',
-      gap:6,
-      paddingHorizontal:12,
-      paddingVertical:6,
-      borderTopWidth:StyleSheet.hairlineWidth,
+    quickModeButton: {
+      width: 36, height: 36, margin: 0, borderRadius: 18, borderWidth: 1,
     },
-    modeSetting:{flexDirection:'row',alignItems:'center',gap:12,marginTop:8},
     controlBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 24,
-      paddingVertical: 10,
-      minHeight: 36,
+      flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+      justifyContent: 'space-between', columnGap: 6, rowGap: 6,
+      paddingHorizontal: 10, paddingVertical: 8,
     },
     leftControls: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      flex: 1,
-      minWidth: 0,
-      overflow: 'hidden',
+      flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+      gap: 4, flexShrink: 1, minWidth: 0,
     },
     rightControls: {
-      position: 'relative',
-      flexDirection: 'row',
-      alignItems: 'center',
+      position: 'relative', flexDirection: 'row', alignItems: 'center',
+      marginLeft: 'auto', flexShrink: 0,
     },
     editBar: {
       position: 'absolute',
@@ -245,7 +230,7 @@ export const createStyles = ({
     },
 
     micBeforeSend: {
-      marginRight: -16,
+      marginRight: 0,
     },
 
     // Compact Video Button (for right side)

@@ -1300,6 +1300,7 @@ export const ChatView = observer(
                 onPalSelect={handlePalSelect}
                 onPalSettingsSelect={onPalSettingsSelect}
                 chatInputHeight={chatInputHeight.height}
+                 reasoningControls={inputProps}
               />
             )}
           </Reanimated.View>

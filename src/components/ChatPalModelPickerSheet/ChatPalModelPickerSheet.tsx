@@ -1,29 +1,27 @@
-import React, {useRef, useContext, useEffect} from 'react';
-import {Alert, Dimensions, View, Pressable, Keyboard} from 'react-native';
+import React, {useContext, useEffect, useState} from 'react';
+import {Alert, View, Pressable, Keyboard, Modal, ScrollView} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {observer} from 'mobx-react';
-import {Text} from 'react-native-paper';
-import BottomSheet, {
-  BottomSheetFlatList,
-  BottomSheetFlatListMethods,
-  BottomSheetScrollView,
-} from '@gorhom/bottom-sheet';
+import {Text, Button, IconButton, Switch, Divider} from 'react-native-paper';
+import {agentModeStore} from '../../services/localAgent/modeStore';
+import {ModelOrigin} from '../../utils/types';
+import type {ChatInputAdditionalProps} from '../ChatInput/ChatInput';
 
 import {useTheme} from '../../hooks';
 import {createStyles} from './styles';
-import {modelStore, palStore, chatSessionStore} from '../../store';
-import {CustomBackdrop} from '../Sheet/CustomBackdrop';
-import {SheetBackground} from '../Sheet/SheetBackground';
+import {modelStore, palStore, chatSessionStore, uiStore} from '../../store';
 import {getModelSkills, L10nContext, Model} from '../../utils';
 import {t} from '../../locales';
 import type {Pal} from '../../types/pal';
-import {CloseIcon, SettingsIcon} from '../../assets/icons';
+import {CloseIcon} from '../../assets/icons';
 import {SkillsDisplay} from '../SkillsDisplay';
 
-type Tab = 'models' | 'pals';
+type Section = 'models' | 'pals';
 
 interface ChatPalModelPickerSheetProps {
   isVisible: boolean;
   chatInputHeight: number;
+  reasoningControls?: ChatInputAdditionalProps;
   onClose: () => void;
   onModelSelect?: (modelId: string) => void;
   onPalSelect?: (palId: string | undefined) => void;
@@ -73,83 +71,32 @@ export const ChatPalModelPickerSheet = observer(
     onClose,
     onModelSelect,
     onPalSelect,
-    onPalSettingsSelect,
-    chatInputHeight,
+    reasoningControls,
   }: ChatPalModelPickerSheetProps) => {
-    const [activeTab, setActiveTab] = React.useState<Tab>('models');
+    const [section, setSection] = useState<Section | null>(null);
     const theme = useTheme();
     const l10n = useContext(L10nContext);
     const styles = createStyles({theme});
-    const bottomSheetRef = useRef<BottomSheet>(null);
-    const flatListRef = useRef<BottomSheetFlatListMethods>(null);
+    const insets = useSafeAreaInsets();
+    const ru = uiStore.language === 'ru';
+    const currentPal = palStore.pals.find(p => p.id === chatSessionStore.activePalId);
+    const modes = agentModeStore.getModes(chatSessionStore.activeSessionId, currentPal);
+    const localModel = modelStore.activeModel?.origin !== ModelOrigin.REMOTE;
+    const locked = !agentModeStore.ready || modelStore.isGenerationBusy;
+    const updateMode = (key: 'agent' | 'web') => agentModeStore.setModes(chatSessionStore.activeSessionId, {...modes, [key]: !modes[key]});
 
-    const TABS = React.useMemo(
-      () => [
-        {
-          id: 'pals' as Tab,
-          label: l10n.components.chatPalModelPickerSheet.palsTab,
-        },
-        {
-          id: 'models' as Tab,
-          label: l10n.components.chatPalModelPickerSheet.modelsTab,
-        },
-      ],
-      [
-        l10n.components.chatPalModelPickerSheet.palsTab,
-        l10n.components.chatPalModelPickerSheet.modelsTab,
-      ],
-    );
-
-    // Dismiss keyboard when sheet becomes visible
     useEffect(() => {
-      if (isVisible) {
-        Keyboard.dismiss();
-      }
+      if (isVisible) Keyboard.dismiss();
+      else setSection(null);
     }, [isVisible]);
-
-    // Close sheet when keyboard opens
-    useEffect(() => {
-      const keyboardDidShowListener = Keyboard.addListener(
-        'keyboardDidShow',
-        () => {
-          if (isVisible) {
-            onClose();
-          }
-        },
-      );
-
-      return () => {
-        keyboardDidShowListener.remove();
-      };
-    }, [isVisible, onClose]);
-
-    const handleTabPress = (tab: Tab, index: number) => {
-      setActiveTab(tab);
-      flatListRef.current?.scrollToIndex({
-        index,
-        animated: true,
-      });
-    };
-
-    const renderTab = (tab: Tab, label: string, index: number) => (
-      <Pressable
-        key={tab}
-        testID={`chat-pal-model-picker-tab-${tab}`}
-        style={[styles.tab, activeTab === tab && styles.activeTab]}
-        onPress={() => handleTabPress(tab, index)}>
-        <Text
-          style={[styles.tabText, activeTab === tab && styles.activeTabText]}>
-          {label}
-        </Text>
-      </Pressable>
-    );
 
     const handleModelSelect = React.useCallback(
       async (model: (typeof modelStore.availableModels)[0]) => {
+        if (modelStore.isGenerationBusy) return;
         try {
           onModelSelect?.(model.id);
           onClose();
-          modelStore.selectModel(model);
+          await modelStore.selectModel(model);
         } catch (e) {
           console.log(`Error: ${e}`);
         }
@@ -159,6 +106,7 @@ export const ChatPalModelPickerSheet = observer(
 
     const handlePalSelect = React.useCallback(
       async (pal: (typeof palStore.pals)[0] | undefined) => {
+        if (modelStore.isGenerationBusy) return;
         await chatSessionStore.setActivePal(pal?.id);
         if (
           pal?.defaultModel &&
@@ -204,6 +152,7 @@ export const ChatPalModelPickerSheet = observer(
         <Pressable
           key="disable-pal"
           style={styles.listItem}
+          disabled={locked}
           onPress={() => handlePalSelect(undefined)}>
           <CloseIcon stroke={theme.colors.onSurface} />
           <View style={styles.itemContent}>
@@ -222,6 +171,7 @@ export const ChatPalModelPickerSheet = observer(
       l10n.components.chatPalModelPickerSheet.noPal,
       l10n.components.chatPalModelPickerSheet.disablePal,
       handlePalSelect,
+      locked,
     ]);
 
     const renderModelItem = React.useCallback(
@@ -234,6 +184,7 @@ export const ChatPalModelPickerSheet = observer(
           <Pressable
             key={model.id}
             style={[styles.listItem, isActiveModel && styles.activeListItem]}
+            disabled={locked}
             onPress={() => handleModelSelect(model)}>
             <View style={styles.itemContent}>
               <Text
@@ -248,7 +199,7 @@ export const ChatPalModelPickerSheet = observer(
           </Pressable>
         );
       },
-      [styles, handleModelSelect],
+      [styles, handleModelSelect, locked],
     );
 
     const getCapabilityText = React.useCallback(
@@ -271,6 +222,7 @@ export const ChatPalModelPickerSheet = observer(
           <Pressable
             key={pal.id}
             style={[styles.listItem, isActivePal && styles.activeListItem]}
+            disabled={locked}
             onPress={() => handlePalSelect(pal)}>
             <View style={styles.itemContent}>
               <View style={styles.itemTextContent}>
@@ -289,24 +241,6 @@ export const ChatPalModelPickerSheet = observer(
                   {getCapabilityText(pal)}
                 </Text>
               </View>
-              {isActivePal && pal.type === 'local' && onPalSettingsSelect && (
-                <Pressable
-                  style={styles.settingsButton}
-                  onPress={e => {
-                    e.stopPropagation();
-                    onPalSettingsSelect(pal);
-                  }}>
-                  <SettingsIcon
-                    width={16}
-                    height={16}
-                    stroke={
-                      isActivePal
-                        ? styles.activeItemTitle.color
-                        : styles.itemSubtitle.color
-                    }
-                  />
-                </Pressable>
-              )}
             </View>
           </Pressable>
         );
@@ -323,82 +257,65 @@ export const ChatPalModelPickerSheet = observer(
         styles.activeItemSubtitle,
         getCapabilityText,
         handlePalSelect,
-        onPalSettingsSelect,
+        locked,
       ],
     );
 
-    const renderContent = React.useCallback(
-      ({item}: {item: (typeof TABS)[0]}) => (
-        <View style={{width: Dimensions.get('window').width}}>
-          <BottomSheetScrollView
-            contentContainerStyle={{paddingBottom: chatInputHeight + 66}}>
-            {item.id === 'models'
-              ? modelStore.availableModels.map(renderModelItem)
-              : [renderDisablePalItem(), ...palStore.pals.map(renderPalItem)]}
-          </BottomSheetScrollView>
+    const reasoning = reasoningControls;
+    const reasoningLabel = reasoning?.reasoningEffort;
+    const effortLabels = l10n.components.modelSettingsSheet.effortLevels;
+    const effortText = reasoningLabel && reasoningLabel in effortLabels
+      ? effortLabels[reasoningLabel as keyof typeof effortLabels] : reasoningLabel;
+
+    const modeRow = (label: string, description: string, value: boolean, disabled: boolean, onChange: () => void) => (
+      <View style={styles.modeRow}>
+        <View style={styles.modeCopy}>
+          <Text variant="titleSmall">{label}</Text>
+          <Text variant="bodySmall" style={{color: theme.colors.onSurfaceVariant}}>{description}</Text>
         </View>
-      ),
-      [chatInputHeight, renderDisablePalItem, renderModelItem, renderPalItem],
+        <Switch value={value} disabled={disabled} onValueChange={onChange} accessibilityLabel={label} />
+      </View>
     );
-
-    const onViewableItemsChanged = React.useCallback(
-      ({viewableItems}: {viewableItems: any[]}) => {
-        if (viewableItems[0]) {
-          setActiveTab(viewableItems[0].item.id);
-        }
-      },
-      [],
-    );
-
-    const viewabilityConfig = React.useRef({
-      itemVisiblePercentThreshold: 90,
-      minimumViewTime: 100,
-    }).current;
-
-    // If the snapPoints not memoized, the sheet gets closed when the tab is changed for the first time.
-    const snapPoints = React.useMemo(() => ['70%'], []);
 
     return (
-      <BottomSheet
-        ref={bottomSheetRef}
-        // index={-1} // remove this line to make it visible by default
-        onClose={onClose}
-        enablePanDownToClose
-        snapPoints={snapPoints} // Dynamic sizing is not working properly in all situations, like keyboard open/close android/ios ...
-        enableDynamicSizing={false}
-        backdropComponent={isVisible ? CustomBackdrop : undefined} // on android we need this check to ensure it doenst' block interaction
-        backgroundComponent={SheetBackground}
-        backgroundStyle={{
-          backgroundColor: theme.colors.background,
-        }}
-        handleIndicatorStyle={{
-          backgroundColor: theme.colors.primary,
-        }}
-        // Add these props to better handle gestures
-        enableContentPanningGesture={false}
-        enableHandlePanningGesture
-        // Disable accessible so Appium/e2e tests can access child elements on iOS.
-        // Without this, BottomSheet sets accessible={true} which collapses all
-        // children from the accessibility tree. Same fix as Sheet.tsx.
-        // See: https://github.com/gorhom/react-native-bottom-sheet/issues/1141
-        accessible={false}>
-        <View style={styles.tabs}>
-          {TABS.map((tab, index) => renderTab(tab.id, tab.label, index))}
+      <Modal visible={isVisible} transparent animationType="slide" onRequestClose={onClose}>
+        <View style={styles.overlay}>
+          <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={ru ? 'Закрыть настройки' : 'Close settings'} />
+          <View style={[styles.panel, {paddingBottom: Math.max(insets.bottom, 12)}]}>
+            <View style={styles.panelHeader}>
+              <Text variant="titleLarge" style={styles.panelTitle}>{ru ? 'Настройки чата' : 'Chat settings'}</Text>
+              <IconButton icon="close" onPress={onClose} accessibilityLabel={ru ? 'Закрыть' : 'Close'} />
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.panelContent}>
+              {modeRow(ru ? 'Агентный режим' : 'Agent mode', ru ? 'Инструменты устройства для локальной модели' : 'Device tools for local models', modes.agent && localModel, locked || !localModel, () => updateMode('agent'))}
+              {modeRow(ru ? 'Интернет-поиск' : 'Web search', ru ? 'Подтверждение перед отправкой запроса' : 'Confirm before sending a request', modes.web, locked, () => updateMode('web'))}
+              {reasoning?.showThinkingToggle && modeRow(
+                ru ? 'Рассуждения' : 'Reasoning',
+                reasoning.isThinkingEnabled && effortText ? effortText : ru ? 'Дополнительное обдумывание' : 'Extended reasoning',
+                !!reasoning.isThinkingEnabled,
+                locked,
+                () => reasoning.onThinkingToggle?.(!reasoning.isThinkingEnabled),
+              )}
+              {reasoning?.showThinkingToggle && reasoning.supportsEffort && reasoning.isThinkingEnabled && (
+                <Button compact disabled={locked} onPress={reasoning.onEffortCycle}>{ru ? 'Уровень рассуждений' : 'Reasoning effort'}: {effortText ?? '—'}</Button>
+              )}
+              <Divider style={styles.sectionDivider} />
+              <Pressable disabled={locked} onPress={() => setSection(section === 'pals' ? null : 'pals')} style={styles.sectionHeader} accessibilityRole="button" accessibilityState={{expanded: section === 'pals', disabled: locked}}>
+                <View style={styles.modeCopy}><Text variant="titleMedium">Pal</Text><Text variant="bodySmall" style={{color: theme.colors.onSurfaceVariant}}>{currentPal?.name ?? (ru ? 'Не выбран' : 'Not selected')}</Text></View>
+                <IconButton icon={section === 'pals' ? 'chevron-up' : 'chevron-down'} disabled={locked} onPress={() => setSection(section === 'pals' ? null : 'pals')} />
+              </Pressable>
+              {section === 'pals' && <View style={styles.options}>{renderDisablePalItem()}{palStore.pals.map(renderPalItem)}</View>}
+              <Divider style={styles.sectionDivider} />
+              <Pressable disabled={locked} onPress={() => setSection(section === 'models' ? null : 'models')} style={styles.sectionHeader} accessibilityRole="button" accessibilityState={{expanded: section === 'models', disabled: locked}}>
+                <View style={styles.modeCopy}><Text variant="titleMedium">{ru ? 'Модель' : 'Model'}</Text><Text variant="bodySmall" numberOfLines={2} style={{color: theme.colors.onSurfaceVariant}}>{modelStore.activeModel?.name ?? (ru ? 'Не выбрана' : 'Not selected')}</Text></View>
+                <IconButton icon={section === 'models' ? 'chevron-up' : 'chevron-down'} disabled={locked} onPress={() => setSection(section === 'models' ? null : 'models')} />
+              </Pressable>
+              {section === 'models' && <View style={styles.options}>{modelStore.availableModels.map(renderModelItem)}</View>}
+            </ScrollView>
+            <Button mode="contained" style={styles.done} onPress={onClose}>{ru ? 'Готово' : 'Done'}</Button>
+          </View>
         </View>
-        <BottomSheetFlatList
-          ref={flatListRef}
-          data={TABS}
-          renderItem={renderContent}
-          bounces={false}
-          showsVerticalScrollIndicator={false}
-          keyExtractor={item => item.id}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-        />
-      </BottomSheet>
+      </Modal>
     );
   },
 );

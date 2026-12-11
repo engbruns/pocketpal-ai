@@ -15,16 +15,14 @@ import {useCameraPermission} from 'react-native-vision-camera';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
 import {observer} from 'mobx-react';
-import {IconButton, Text, Chip, Button, Dialog, Portal, Switch} from 'react-native-paper';
+import {IconButton, Text} from 'react-native-paper';
 import {agentModeStore} from '../../services/localAgent/modeStore';
 
 import {hasVideoCapability} from '../../utils/pal-capabilities';
 
 import {
-  ChevronUpIcon,
   VideoRecorderIcon,
   PlusIcon,
-  AtomIcon,
 } from '../../assets/icons';
 
 import {useTheme, useVoiceCapture} from '../../hooks';
@@ -151,7 +149,6 @@ export const ChatInput = observer(
     sendButtonVisibilityMode,
     textInputProps,
     isPickerVisible,
-    inputBackgroundColor,
     isCameraActive = false,
     onStartCamera,
     promptText,
@@ -178,10 +175,8 @@ export const ChatInput = observer(
     // iOS keeps the old height when only `value` is cleared: react/react-native#56291
     const clearNativeText = () => inputRef.current?.clear();
     const editBarHeight = React.useRef(new Animated.Value(0)).current;
-    const iconRotation = React.useRef(new Animated.Value(0)).current;
     const activePalId = chatSessionStore.activePalId;
     const currentActivePal = palStore.pals.find(pal => pal.id === activePalId);
-    const [showModes,setShowModes]=React.useState(false);
     const modes=agentModeStore.getModes(chatSessionStore.activeSessionId,currentActivePal);
     const localModel=modelStore.activeModel?.origin!==ModelOrigin.REMOTE;
     const modesLocked=!agentModeStore.ready||modelStore.isGenerationBusy||!!isStopVisible;
@@ -244,14 +239,6 @@ export const ChatInput = observer(
         onCancelEdit?.();
       }
     }, [isEditMode, editBarHeight, onCancelEdit]);
-
-    React.useEffect(() => {
-      Animated.spring(iconRotation, {
-        toValue: isPickerVisible ? 1 : 0,
-        useNativeDriver: true,
-        friction: 8,
-      }).start();
-    }, [isPickerVisible, iconRotation]);
 
     const handleChangeText = (newText: string) => {
       if (isVideoCapable && onPromptTextChange) {
@@ -419,11 +406,6 @@ export const ChatInput = observer(
       !isVoiceCaptureActive;
     const sendButtonOpacity = isSendButtonEnabled ? 1 : 0.4;
 
-    const rotateInterpolate = iconRotation.interpolate({
-      inputRange: [0, 1],
-      outputRange: ['0deg', '180deg'],
-    });
-
     const onSurfaceColor = currentActivePal?.color?.[0] || theme.colors.text;
     const onSurfaceColorVariant = onSurfaceColor + '55'; // for disabled state or placeholder text
     // // Plus button state
@@ -439,6 +421,25 @@ export const ChatInput = observer(
       reasoningEffort && reasoningEffort in effortLevelLabels
         ? effortLevelLabels[reasoningEffort as keyof typeof effortLevelLabels]
         : reasoningEffort;
+
+    const ru = uiStore.language === 'ru';
+    const modeButton = (icon: string, label: string, active: boolean, disabled: boolean, onPress: () => void, testID: string) => (
+      <IconButton
+        testID={testID}
+        icon={icon}
+        size={21}
+        accessibilityLabel={label}
+        accessibilityState={{selected: active, disabled}}
+        disabled={disabled}
+        onPress={onPress}
+        iconColor={active ? theme.colors.onPrimary : theme.colors.onSurfaceVariant}
+        containerColor={active ? theme.colors.primary : 'transparent'}
+        style={[
+          styles.quickModeButton,
+          {borderColor: active ? theme.colors.primary : theme.colors.outlineVariant},
+        ]}
+      />
+    );
 
     return (
       <View style={styles.container}>
@@ -559,28 +560,7 @@ export const ChatInput = observer(
               onStop={voiceCapture.stop}
             />
           ) : (
-            <View>
-              <View style={[styles.modeBar,{borderTopColor:theme.colors.outlineVariant}]}>
-                <Chip compact icon="tune" onPress={()=>setShowModes(true)}>Режимы</Chip>
-                <Chip compact icon="robot-outline" selected={modes.agent&&localModel} disabled={modesLocked||!localModel} onPress={()=>updateMode('agent')}>Агент</Chip>
-                <Chip compact icon="web" selected={modes.web} disabled={modesLocked} onPress={()=>updateMode('web')}>Поиск</Chip>
-                {showThinkingToggle&&!isCameraActive?<Chip compact icon="brain" selected={isThinkingEnabled} disabled={modesLocked} onPress={()=>supportsEffort&&effortValues.length>0?onEffortCycle?.():onThinkingToggle?.(!isThinkingEnabled)}>{supportsEffort&&isThinkingEnabled&&reasoningEffort?localizedEffort:'Рассуждения'}</Chip>:null}
-              </View>
-              <Portal>
-                <Dialog visible={showModes} onDismiss={()=>setShowModes(false)}>
-                  <Dialog.Title>Режимы чата</Dialog.Title>
-                  <Dialog.Content>
-                    <View style={styles.modeSetting}><Text style={{flex:1}}>Агентный режим</Text><Switch disabled={modesLocked||!localModel} value={modes.agent&&localModel} onValueChange={()=>updateMode('agent')}/></View>
-                    <Text variant="bodySmall">Инструменты устройства доступны только локальной модели.</Text>
-                    <View style={styles.modeSetting}><Text style={{flex:1}}>Интернет-поиск</Text><Switch disabled={modesLocked} value={modes.web} onValueChange={()=>updateMode('web')}/></View>
-                    <Text variant="bodySmall">Провайдер задаётся в настройках. Перед отправкой запроса потребуется подтверждение.</Text>
-                    {showThinkingToggle?<View style={styles.modeSetting}><Text style={{flex:1}}>Рассуждения</Text><Switch disabled={modesLocked} value={isThinkingEnabled} onValueChange={v=>onThinkingToggle?.(v)}/></View>:null}
-                    <Button disabled={modesLocked} onPress={()=>{setShowModes(false);onPalBtnPress?.();}}>Pal: {currentActivePal?.name??'—'}</Button>
-                  </Dialog.Content>
-                  <Dialog.Actions><Button onPress={()=>setShowModes(false)}>Готово</Button></Dialog.Actions>
-                </Dialog>
-              </Portal>
-              <View style={styles.controlBar}>
+            <View style={styles.controlBar}>
               {/* Left Controls */}
               <View style={styles.leftControls}>
                 {/* Plus Button for Image Upload (only for regular chat) */}
@@ -614,57 +594,17 @@ export const ChatInput = observer(
                   </Menu>
                 )}
 
-                {/* Pal Selector */}
-                <View testID="pal-selector" style={styles.palSelector}>
-                  <TouchableOpacity
-                    style={[
-                      styles.palBtn,
-                      {
-                        backgroundColor:
-                          uiStore.colorScheme === 'dark'
-                            ? theme.colors.inverseOnSurface
-                            : theme.colors.inverseSurface,
-                      },
-                      currentActivePal?.color && {
-                        backgroundColor: currentActivePal?.color?.[0],
-                      },
-                    ]}
-                    onPress={onPalBtnPress}
-                    accessibilityLabel="Select Pal"
-                    accessibilityRole="button">
-                    <Animated.View
-                      style={{
-                        transform: [{rotate: rotateInterpolate}],
-                      }}>
-                      <ChevronUpIcon stroke={inputBackgroundColor} />
-                    </Animated.View>
-                  </TouchableOpacity>
-
-                  {/* Pal Name Display */}
-                  {currentActivePal?.name && hasActiveModel && (
-                    <Text
-                      testID="active-pal-name"
-                      numberOfLines={1}
-                      style={[
-                        styles.palNameCompact,
-                        {
-                          color: onSurfaceColor,
-                        },
-                      ]}>
-                      Pal:{' '}
-                      <Text
-                        style={[
-                          styles.palNameValueCompact,
-                          {
-                            color: onSurfaceColor,
-                          },
-                        ]}>
-                        {currentActivePal?.name}
-                      </Text>
-                    </Text>
-                  )}
-                </View>
-
+                {onPalBtnPress && modeButton('tune', ru ? 'Настройки чата' : 'Chat settings', !!isPickerVisible, false, onPalBtnPress, 'pal-selector')}
+                {modeButton('robot-outline', ru ? 'Агентный режим' : 'Agent mode', modes.agent && localModel, modesLocked || !localModel, () => updateMode('agent'), 'chat-agent-toggle')}
+                {modeButton('web', ru ? 'Интернет-поиск' : 'Web search', modes.web, modesLocked, () => updateMode('web'), 'chat-web-toggle')}
+                {showThinkingToggle && !isCameraActive && modeButton(
+                  'brain',
+                  (ru ? 'Рассуждения' : 'Reasoning') + (isThinkingEnabled && localizedEffort ? ': ' + localizedEffort : ''),
+                  isThinkingEnabled,
+                  modesLocked,
+                  () => supportsEffort && effortValues.length > 0 ? onEffortCycle?.() : onThinkingToggle?.(!isThinkingEnabled),
+                  'chat-thinking-toggle',
+                )}
               </View>
 
               {/* Right Controls */}
@@ -735,7 +675,6 @@ export const ChatInput = observer(
                     </View>
                   )
                 )}
-              </View>
               </View>
             </View>
           )}

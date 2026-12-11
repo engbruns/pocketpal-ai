@@ -3,6 +3,18 @@ import {Theme} from '../../utils/types';
 
 export const createStyles = ({theme}: {theme: Theme}) =>
   StyleSheet.create({
+    overlay: {flex: 1, justifyContent: 'flex-end'},
+    backdrop: {...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.55)'},
+    panel: {maxHeight: '85%', backgroundColor: theme.colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 8},
+    panelHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 4},
+    panelTitle: {flex: 1, color: theme.colors.onSurface},
+    panelContent: {paddingVertical: 8, gap: 8},
+    modeRow: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 4},
+    modeCopy: {flex: 1, minWidth: 0, gap: 4},
+    sectionDivider: {marginVertical: 4},
+    sectionHeader: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4},
+    options: {borderRadius: 12, borderWidth: 1, borderColor: theme.colors.outlineVariant, overflow: 'hidden'},
+    done: {marginVertical: 8},
     sheetContainer: {
       backgroundColor: theme.colors.surface,
       flex: 1,
