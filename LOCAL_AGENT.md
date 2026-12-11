@@ -32,3 +32,5 @@ Keep Pal branding and original picker. Chat-scoped agent and web modes, persiste
 
 ## 0.2.1.1 — compact unified chat controls
 Phone acceptance of 0.2.1 confirmed dynamic JS updates. Replace the two chat settings entry points with one modal containing independent agent/search/reasoning modes and expandable Pal/model selectors. Preserve upstream model selection, Pal default-model confirmation, vision controls, and the separate Pal editing screen. Icon-only quick controls use explicit primary/onPrimary colors when active, accessibility labels and selected states; composer groups wrap instead of overlapping. Runtime version 0.2.1.1; no native changes. Phone layout, selected-state behavior and regressions still need acceptance. Context compaction (0.2.2), configurable directory grants and bulk filesystem operations (planned 0.3.0) remain separate.
+
+0.2.1.1 follow-up: provide a permanent Assistant voice entry in Settings, reusing the existing global TTSSetupSheet and showing the selected voice. VoiceChip behavior is unchanged. Fix React Native 0.87 incompatible absoluteFillObject usage in chat settings backdrop. Device acceptance pending.

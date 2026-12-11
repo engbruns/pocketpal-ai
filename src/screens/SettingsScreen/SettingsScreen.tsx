@@ -1128,6 +1128,16 @@ export const SettingsScreen: React.FC = observer(() => {
 
                 <Divider />
 
+                <List.Item
+                  testID="settings-tts-voice-picker"
+                  title={uiStore.language === 'ru' ? 'Голос ассистента' : 'Assistant voice'}
+                  description={ttsStore.currentVoice?.name ?? (uiStore.language === 'ru' ? 'Не выбран' : 'Not selected')}
+                  left={props => <List.Icon {...props} icon="account-voice" />}
+                  right={props => <List.Icon {...props} icon="chevron-right" />}
+                  onPress={() => ttsStore.openSetupSheet()}
+                />
+                <Divider />
+
                 {/* Voice input (ASR) availability toggle */}
                 <View style={styles.switchContainer}>
                   <View style={styles.textContainer}>
