@@ -1,0 +1,245 @@
+import {Alert, Linking, Platform} from 'react-native';
+import * as FS from '@dr.pogodin/react-native-fs';
+import DeviceInfo from 'react-native-device-info';
+import * as Keychain from 'react-native-keychain';
+import {Buffer} from 'buffer';
+import NativeLocalTerminal from '../../specs/NativeLocalTerminal';
+import type {TalentEngine, TalentExecuteContext, TalentResult, ToolDefinition} from '../talents/types';
+import {wrapUntrusted} from '../talents/untrustedContent';
+import {workspacePath} from './path';
+
+export const ROOT = FS.DocumentDirectoryPath + '/LocalAgent';
+export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 'local_termux'] as const;
+export const isLocalTool = (name: string) => (TOOL_NAMES as readonly string[]).includes(name);
+const KEY = 'local_agent_bridge';
+const size = (s: string) => Buffer.byteLength(s, 'utf8');
+const ok = (data: unknown): TalentResult => ({type: 'text', summary: wrapUntrusted(JSON.stringify(data))});
+const err = (e: unknown): TalentResult => {
+  const message = e instanceof Error ? e.message : String(e);
+  return {type: 'error', summary: message, errorMessage: message};
+};
+function check(signal?: AbortSignal) {
+  if (signal?.aborted) throw new Error('Cancelled.');
+}
+let queue: Promise<unknown> = Promise.resolve();
+function serial(fn: () => Promise<TalentResult>): Promise<TalentResult> {
+  const result = queue.then(fn).catch(err);
+  queue = result;
+  return result;
+}
+function confirm(title: string, detail: string, signal?: AbortSignal): Promise<void> {
+  check(signal);
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const finish = (allow: boolean) => {
+      if (done) return;
+      done = true;
+      signal?.removeEventListener('abort', cancel);
+      if (allow && !signal?.aborted) resolve();
+      else reject(new Error('User declined or cancelled. Do not retry.'));
+    };
+    const cancel = () => finish(false);
+    signal?.addEventListener('abort', cancel, {once: true});
+    Alert.alert(title, detail, [
+      {text: 'Cancel', style: 'cancel', onPress: cancel},
+      {text: 'Allow', onPress: () => finish(true)},
+    ], {cancelable: true, onDismiss: cancel});
+  });
+}
+const text = {type: 'string'};
+const enumArg = (values: string[]) => ({type: 'string', enum: values});
+const schema = (name: string, description: string, properties: Record<string, unknown>, required = ['action']): ToolDefinition =>
+  ({type: 'function', function: {name, description, parameters: {type: 'object', properties, required, additionalProperties: false}}});
+async function read(path: string) {
+  const st = await FS.stat(path);
+  if (!st.isFile() || Number(st.size) > 24000) throw new Error('Not a regular file or exceeds 24 KB.');
+  const content = await FS.readFile(path, 'utf8');
+  if (size(content) > 24000) throw new Error('File too large.');
+  return content;
+}
+async function workspace(args: Record<string, unknown>, signal?: AbortSignal) {
+  check(signal);
+  await FS.mkdir(ROOT);
+  if (args.action === 'find') {
+    const name = workspacePath(args.name);
+    if (name.includes('/')) throw new Error('Use basename only.');
+    const dirs = [ROOT], matches: string[] = [];
+    let scanned = 0, truncated = false;
+    while (dirs.length && !truncated) {
+      check(signal);
+      for (const item of await FS.readDir(dirs.shift()!)) {
+        if (++scanned > 5000 || matches.length >= 30) { truncated = true; break; }
+        if (item.name.startsWith('.')) continue;
+        if (item.isDirectory()) dirs.push(item.path);
+        else if (item.isFile() && item.name.toLowerCase() === name.toLowerCase()) matches.push(item.path.slice(ROOT.length + 1));
+      }
+    }
+    return {matches, scanned: Math.min(scanned, 5000), truncated};
+  }
+  const rel = workspacePath(args.path, args.action === 'list');
+  const path = rel ? ROOT + '/' + rel : ROOT;
+  switch (args.action) {
+    case 'list': {
+      const entries = await FS.readDir(path);
+      return {entries: entries.slice(0, 80).map(x => x.name + (x.isDirectory() ? '/' : '')), truncated: entries.length > 80};
+    }
+    case 'read': return {path: rel, content: await read(path)};
+    case 'mkdir':
+      await confirm('Create folder?', rel, signal);
+      check(signal);
+      await FS.mkdir(path);
+      return {created: rel, verified: (await FS.stat(path)).isDirectory()};
+    case 'write': {
+      const content = args.content;
+      if (typeof content !== 'string' || size(content) > 8000) throw new Error('Expected UTF-8 text up to 8 KB.');
+      const exists = await FS.exists(path);
+      if (exists) await read(path);
+      await confirm(exists ? 'Replace file (backup kept)?' : 'Write file?', rel + '\n\n' + content, signal);
+      check(signal);
+      await FS.mkdir(path.slice(0, path.lastIndexOf('/')));
+      const backup = exists ? rel + '.bak-' + Date.now() + '-' + Math.random().toString(36).slice(2,8) : null;
+      if (backup) await FS.copyFile(path, ROOT + '/' + backup);
+      check(signal);
+      await FS.writeFile(path, content, 'utf8');
+      if (await read(path) !== content) throw new Error('Write verification failed. Backup: ' + backup);
+      return {written: rel, bytes: size(content), backup, verified: true};
+    }
+    default: throw new Error('Unsupported workspace action.');
+  }
+}
+export class WorkspaceEngine implements TalentEngine {
+  readonly name = 'local_workspace';
+  toToolDefinition() {
+    return schema(this.name, 'List, find, read, write and create folders in private app workspace. Relative paths only. Writes need approval and keep a backup. Find by basename if a file moved.',
+      {action: enumArg(['list','find','read','write','mkdir']), path: text, name: text, content: text});
+  }
+  execute(args: Record<string, unknown>, ctx?: TalentExecuteContext) {
+    return serial(async () => ok(await workspace(args, ctx?.signal)));
+  }
+}
+const settings: Record<string, string> = {
+  wifi:'WIFI_SETTINGS', bluetooth:'BLUETOOTH_SETTINGS', battery:'BATTERY_SAVER_SETTINGS',
+  apps:'APPLICATION_SETTINGS', main:'SETTINGS', display:'DISPLAY_SETTINGS', storage:'INTERNAL_STORAGE_SETTINGS',
+};
+export class DeviceEngine implements TalentEngine {
+  readonly name = 'local_device';
+  toToolDefinition() {
+    return schema(this.name, 'Get actual phone battery, storage, device info or open Android settings.',
+      {action: enumArg(['battery','storage','info','settings']), page: enumArg(Object.keys(settings))});
+  }
+  execute(args: Record<string, unknown>, ctx?: TalentExecuteContext) {
+    return serial(async () => {
+      check(ctx?.signal);
+      switch (args.action) {
+        case 'battery': {
+          const level = await DeviceInfo.getBatteryLevel();
+          if (!Number.isFinite(level) || level < 0 || level > 1) throw new Error('Battery unavailable.');
+          return ok({battery_percent: Math.round(level * 100), charging: await DeviceInfo.isBatteryCharging()});
+        }
+        case 'storage': return ok({total_bytes: await DeviceInfo.getTotalDiskCapacity(), free_bytes: await DeviceInfo.getFreeDiskStorage()});
+        case 'info': return ok({manufacturer: await DeviceInfo.getManufacturer(), model: DeviceInfo.getModel(), android: DeviceInfo.getSystemVersion()});
+        case 'settings': {
+          const page = String(args.page ?? '');
+          if (Platform.OS !== 'android' || !Object.prototype.hasOwnProperty.call(settings,page)) throw new Error('Unsupported settings page.');
+          await confirm('Open Android settings?',page,ctx?.signal);
+          check(ctx?.signal);
+          await Linking.sendIntent('android.settings.'+settings[page]);
+          return ok({intent_dispatched:page});
+        }
+        default: throw new Error('Unsupported device action.');
+      }
+    });
+  }
+}
+export const TERMINAL_HELP = 'help | pwd | ls [path] | cat <path> | find <basename> | mkdir <path> | date | uname | id | getprop ro.product.model | getprop ro.build.version.release | getprop ro.product.cpu.abi';
+export class TerminalEngine implements TalentEngine {
+  readonly name = 'local_terminal';
+  toToolDefinition() {
+    return schema(this.name,'Minimal built-in terminal. Fixed commands only, not arbitrary shell. '+TERMINAL_HELP,{command:text},['command']);
+  }
+  execute(args: Record<string, unknown>, ctx?: TalentExecuteContext) {
+    return serial(async () => {
+      check(ctx?.signal);
+      if(typeof args.command!=='string'||args.command.length>260) throw new Error('Invalid command.');
+      const command=args.command.trim();
+      if(command==='help') return ok({commands:TERMINAL_HELP});
+      if(command==='pwd') return ok({workspace:ROOT});
+      const match=/^(ls|cat|find|mkdir)(?:\s+(.+))?$/.exec(command);
+      if(match) {
+        const [,cmd,arg]=match;
+        const action=({ls:'list',cat:'read',find:'find',mkdir:'mkdir'} as const)[cmd as 'ls'|'cat'|'find'|'mkdir'];
+        return ok(await workspace({action,path:arg,name:arg},ctx?.signal));
+      }
+      if(!NativeLocalTerminal) throw new Error('Native terminal unavailable.');
+      const result=JSON.parse(await NativeLocalTerminal.execute(command));
+      check(ctx?.signal);
+      if(result.exit_code!==0) return {...err('Command failed.'),summary:wrapUntrusted(JSON.stringify(result))};
+      return ok(result);
+    });
+  }
+}
+export async function saveBridgeKey(value: string) {
+  const key=value.trim();
+  if(!/^[a-f0-9]{48}$/.test(key)) throw new Error('Expected 48-character bridge key.');
+  if(!await Keychain.setGenericPassword('bridge',key,{service:KEY})) throw new Error('Key not saved.');
+}
+export async function clearBridgeKey() { await Keychain.resetGenericPassword({service:KEY}); }
+export async function hasBridgeKey() { return !!await Keychain.getGenericPassword({service:KEY}); }
+async function bridge(payload: Record<string,unknown>, signal?: AbortSignal, timeout=12000) {
+  check(signal);
+  const creds=await Keychain.getGenericPassword({service:KEY});
+  if(!creds) throw new Error('Optional Termux bridge not configured.');
+  const controller=new AbortController();
+  const abort=()=>controller.abort();
+  signal?.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(abort,timeout);
+  try {
+    check(signal);
+    const res=await fetch('http://127.0.0.1:8765/tool',{method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+creds.password},
+      body:JSON.stringify(payload),signal:controller.signal,redirect:'error'});
+    const raw=await res.text();
+    if(raw.length>100000) throw new Error('Bridge response too large.');
+    const data=JSON.parse(raw);
+    if(!res.ok||data.error) throw new Error('Bridge: '+String(data.error??res.status));
+    return data;
+  } finally {clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+}
+export class TermuxEngine implements TalentEngine {
+  readonly name='local_termux';
+  toToolDefinition() {
+    return schema(this.name,'Optional existing bridge v0.2.0, separate shared Documents/LocalAgent workspace. Python runs as Termux, not sandboxed, after source approval.',
+      {action:enumArg(['status','list','find','read','write','run_python']),path:text,name:text,content:text});
+  }
+  execute(args: Record<string,unknown>,ctx?:TalentExecuteContext) {
+    return serial(async()=>{
+      const signal=ctx?.signal;check(signal);
+      switch(args.action) {
+        case 'status':return ok(await bridge({action:'status'},signal));
+        case 'list':return ok(await bridge({action:'list',path:workspacePath(args.path,true)||'.'},signal));
+        case 'find': {
+          const name=workspacePath(args.name);
+          if(name.includes('/')) throw new Error('Expected basename.');
+          return ok(await bridge({action:'find',name},signal));
+        }
+        case 'read':return ok(await bridge({action:'read',path:workspacePath(args.path)},signal));
+        case 'write': {
+          const path=workspacePath(args.path),content=args.content;
+          if(typeof content!=='string'||size(content)>8000) throw new Error('Text up to 8 KB.');
+          await confirm('Write in Termux workspace?',path+'\n\n'+content,signal);
+          return ok(await bridge({action:'write',path,content},signal));
+        }
+        case 'run_python': {
+          const path=workspacePath(args.path);
+          const preview=await bridge({action:'preview_python',path},signal);
+          if(typeof preview.content!=='string'||size(preview.content)>8000||typeof preview.sha256!=='string'||!/^[a-f0-9]{64}$/.test(preview.sha256))throw new Error('Invalid preview.');
+          await confirm('Run Python in Termux?','Runs with Termux permissions, not sandboxed.\n'+path+'\n\n'+preview.content,signal);
+          const result=await bridge({action:'run_python',path,sha256:preview.sha256},signal,40000);
+          if(result.exit_code!==0||result.timed_out!==false)return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Python failed or timed out.'};
+          return ok(result);
+        }
+        default:throw new Error('Unsupported Termux action.');
+      }
+    });
+  }
+}

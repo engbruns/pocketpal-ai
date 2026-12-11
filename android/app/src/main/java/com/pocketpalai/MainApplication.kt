@@ -30,6 +30,7 @@ class MainApplication : Application(), ReactApplication {
               add(HardwareInfoPackage())
               add(DownloadPackage())
               add(NavigationBarPackage())
+              add(LocalTerminalPackage())
               add(SpeechPlaybackPackage())
             }
 

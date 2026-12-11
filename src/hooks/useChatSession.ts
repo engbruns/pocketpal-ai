@@ -2,6 +2,7 @@ import React, {useRef} from 'react';
 import {AccessibilityInfo} from 'react-native';
 
 import {toJS} from 'mobx';
+import {isLocalTool} from '../services/localAgent/tools';
 import type {JinjaFormattedChatResult} from 'llama.rn';
 
 import {randId} from '../utils';
@@ -891,7 +892,7 @@ export const useChatSession = (
         engine,
         initialParams: cleanCompletionParams as ApiCompletionParams,
         allowedTalentNames: palTalents,
-        talentLookup: name => talentRegistry.get(name),
+        talentLookup: name => isLocalTool(name) && (modelStore.activeModel?.origin === ModelOrigin.REMOTE || pal?.parameters?.localAgentMode !== 'agent') ? undefined : talentRegistry.get(name),
         triggerMarkers,
         messageId: messageInfo.id,
         signal: lease.signal,

@@ -60,6 +60,7 @@ import {
   DevToolsScreen,
 } from './src/screens';
 import PalsScreen from './src/screens/PalsScreen';
+import {LocalAgentScreen} from './src/screens/LocalAgentScreen';
 import {OnboardingStack} from './src/screens/OnboardingScreens';
 
 // Check if app is in debug mode
@@ -164,6 +165,7 @@ const App = observer(() => {
                               headerShown: false,
                             }}
                           />
+                          <Drawer.Screen name={ROUTES.AGENT} component={LocalAgentScreen} options={{title: 'Agent'}} />
                           <Drawer.Screen
                             name={ROUTES.PALS}
                             component={gestureHandlerRootHOC(PalsScreen)}
