@@ -1,0 +1,91 @@
+name: Local Agent JS update
+on:
+  push:
+    branches: [local-agent]
+    paths:
+      - 'src/**'
+      - 'App.tsx'
+      - 'index.js'
+      - '.github/workflows/local-agent-bundle.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RNLLAMA_SKIP_POSTINSTALL: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.21.0'
+          cache: 'yarn'
+      - run: npm install -g yarn@1.22.22
+      - run: yarn install --frozen-lockfile
+      - name: Create dummy .env file for CI
+        run: |
+          cat > .env << 'EOL'
+          FIREBASE_FUNCTIONS_URL=https://firebase.invalid
+
+          # PalsHub/Supabase Configuration
+          SUPABASE_URL=https://supabase.invalid
+          SUPABASE_ANON_KEY=dummy-anon-key-for-ci-builds
+          PALSHUB_API_BASE_URL=https://palshub.invalid
+
+          # App Configuration
+          APP_URL=pocketpal://app
+
+          # Feature Flags (true/false)
+          ENABLE_PALSHUB_INTEGRATION=false
+          ENABLE_AUTHENTICATION=false
+          ENABLE_OFFLINE_MODE=true
+
+          # Google Sign-In Configuration
+          GOOGLE_IOS_CLIENT_ID=dummy-ios-client-id.apps.googleusercontent.com
+          GOOGLE_WEB_CLIENT_ID=dummy-web-client-id.apps.googleusercontent.com
+          EOL
+
+      - name: Validate and bundle
+        run: |
+          set -euo pipefail
+          yarn typecheck
+          yarn jest --runInBand --coverage=false src/services/localAgent/__tests__/path.test.ts
+          mkdir -p dist/assets
+          yarn react-native bundle --platform android --dev false --entry-file index.js --bundle-output dist/index.android.bundle --assets-dest dist/assets
+          export RUNTIME=$(node scripts/local-agent-runtime.mjs)
+          export BUNDLE_SHA=$(sha256sum dist/index.android.bundle | cut -d' ' -f1)
+          node -e 'require("fs").writeFileSync("dist/manifest.json", JSON.stringify({format:1,runtime:process.env.RUNTIME,bundleSha256:process.env.BUNDLE_SHA,revision:process.env.GITHUB_SHA}))'
+          cd dist
+          zip -q LocalAgent-JS-update.zip manifest.json index.android.bundle
+          sha256sum LocalAgent-JS-update.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: local-agent-js-update
+          path: |
+            dist/LocalAgent-JS-update.zip
+            dist/SHA256SUMS.txt
+  publish:
+    needs: bundle
+    if: github.repository == 'engbruns/pocketpal-ai' && github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: local-agent-js-update
+          path: dist
+      - name: Publish manual developer update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: engbruns/pocketpal-ai
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          gh release create "local-agent-js-${GITHUB_SHA:0:12}" --target "$GITHUB_SHA" --prerelease --title "Local Agent JS test ${GITHUB_SHA:0:12}" --notes "Manual Dev Center import. Requires matching native runtime fingerprint. Only import trusted project packages; checksum is not a publisher signature." LocalAgent-JS-update.zip SHA256SUMS.txt

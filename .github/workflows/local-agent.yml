@@ -3,6 +3,20 @@ on:
   workflow_dispatch:
   push:
     branches: [local-agent]
+    paths:
+      - 'android/**'
+      - 'src/specs/**'
+      - 'src/assets/**'
+      - 'patches/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - 'babel.config.js'
+      - 'metro.config.js'
+      - 'react-native.config.js'
+      - 'app.json'
+      - 'scripts/**'
+      - '.github/actions/**'
+      - '.github/workflows/local-agent.yml'
 permissions:
   contents: read
 concurrency:
@@ -135,6 +149,11 @@ jobs:
           yarn typecheck
           yarn jest --runInBand --coverage=false src/services/localAgent/__tests__/path.test.ts
 
+      - name: Embed native runtime fingerprint
+        run: |
+          mkdir -p android/app/src/main/assets
+          node scripts/local-agent-runtime.mjs > android/app/src/main/assets/local-agent-runtime.txt
+
       - name: Build Android Release
         working-directory: android
         run: |
@@ -237,7 +256,32 @@ jobs:
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: local-agent-0.1.0-test-apk
+          name: local-agent-native-apk
           retention-days: 7
           path: android/app/build/outputs/apk/prod/release/app-prod-release.apk
+
+  publish:
+    needs: build-android
+    if: github.repository == 'engbruns/pocketpal-ai' && github.event_name == 'push'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: local-agent-native-apk
+          path: dist
+      - name: Publish test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: engbruns/pocketpal-ai
+        run: |
+          set -euo pipefail
+          unzip -tq dist/app-prod-release.apk
+          mv dist/app-prod-release.apk dist/Local-Agent-Android.apk
+          cd dist
+          sha256sum Local-Agent-Android.apk > SHA256SUMS.txt
+          gh release create "local-agent-native-${GITHUB_SHA:0:12}" --target "$GITHUB_SHA" --prerelease --title "Local Agent native test ${GITHUB_SHA:0:12}" --notes "Development APK, test signature. Device acceptance pending." Local-Agent-Android.apk SHA256SUMS.txt
+
 

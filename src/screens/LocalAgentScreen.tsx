@@ -1,4 +1,5 @@
 import React, {useState,useEffect} from 'react';
+import NativeDevCenter from '../specs/NativeDevCenter';
 import {Alert,ScrollView,StyleSheet} from 'react-native';
 import {Button,Card,Text,TextInput} from 'react-native-paper';
 import {useNavigation} from '@react-navigation/native';
@@ -49,11 +50,12 @@ export const LocalAgentScreen=observer(()=>{
   const forget=async()=>{try{await clearBridgeKey();setKey('');setConfigured(false);}catch(e){report(e);}};
   return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <Card><Card.Content style={styles.gap}>
-      <Text variant="headlineSmall">Local Agent 0.1.0</Text>
+      <Text variant="headlineSmall">Local Agent 0.2.0</Text>
       <Text>Локальная модель · реальные инструменты</Text>
       <Text variant="bodySmall">Model: {modelStore.activeModel?.name??'Not loaded'}</Text>
       <Button mode="contained" disabled={busy||modelStore.isGenerationBusy} onPress={()=>void start('agent')}>Открыть чат агента</Button>
       <Button onPress={()=>nav.navigate(ROUTES.MODELS)}>Модели</Button>
+      {NativeDevCenter?<Button mode="outlined" disabled={busy||modelStore.isGenerationBusy} onPress={()=>NativeDevCenter.open()}>Dev Center · обновления и журнал</Button>:null}
     </Card.Content></Card>
     <Card><Card.Content style={styles.gap}>
       <Text variant="titleMedium">Терминал</Text>

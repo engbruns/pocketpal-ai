@@ -1,4 +1,5 @@
 import * as React from 'react';
+import NativeDevCenter from './src/specs/NativeDevCenter';
 import {
   Appearance,
   Dimensions,
@@ -101,6 +102,10 @@ const SwitchPoint: React.FC<SwitchPointProps> = observer(({drawer}) => {
 });
 
 const App = observer(() => {
+  React.useEffect(() => {
+    const timer = setTimeout(() => NativeDevCenter?.markHealthy(), 5000);
+    return () => clearTimeout(timer);
+  }, []);
   const theme = useTheme();
   useNavigationBarAppearance();
   const styles = createStyles(theme);

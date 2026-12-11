@@ -64,6 +64,18 @@
         </intent-filter>
       </activity>
 
+        <activity
+            android:name=".DevCenterActivity"
+            android:label="Local Agent Dev Center"
+            android:exported="true"
+            android:process=":devcenter"
+            android:taskAffinity="com.engbruns.localagent.devcenter">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name="com.pocketpal.download.DownloadJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"

@@ -16,3 +16,12 @@ Next: SAF workspace selection and export, structured patch operations, proper to
 
 ## Acceptance
 Build/typecheck/tests in GitHub Actions; install alongside upstream; verify local inference and actual NPU backend; test battery, create/find/read/edit with backup, terminal, web-only search, and optional Termux. No on-device or full build verification has happened yet.
+
+
+## 0.2.0 — developer iteration infrastructure
+Keep existing model picker/import. Do not move or redownload the original GGUF; install APK upgrades in place (same test key and app ID, versionCode 164).
+- Release APK includes a native Dev Center launcher and in-app entry. Manual ZIP import using a separately obtained SHA-256 from the trusted project release, matching native fingerprint and inner bundle digest. No remote execution endpoint, automatic updates or trust in model-provided hashes. This checks integrity, not independent publisher authenticity.
+- JS-only updates can be produced by local-agent-bundle.yml; no native build for ordinary TS changes. The native fingerprint includes native files, specs, dependency lock and static assets. Any native/dependency/asset changes need a new APK. New native assets cannot be supplied by JS packages. Compatibility of app data migrations must still be reviewed.
+- Restart after importing. A failed first mount rolls back on the next cold start; the separate native recovery launcher allows manual rollback even when JS is broken. Rollback returns to built-in bundle, not a database backup. Event logs contain tool count/name/status only, no arguments or prompts. Export manually.
+- Metro remains available with prodDebug (development machine + Metro). This 0.2.0 release does not require Metro and does not switch to it. Stop active tasks before restart. Native compilation, bundle generation, actual import/rollback and device tests are pending.
+- Do not expand this into a standalone updater platform. Acceptance: one JS-only prompt or UI change imported, tested and reverted without APK reinstall; then return to agent protocol and recovery work.

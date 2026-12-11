@@ -19,6 +19,10 @@ import com.pocketpal.download.DownloadPackage
 import com.pocketpal.speech.SpeechPlaybackPackage
 
 class MainApplication : Application(), ReactApplication {
+  val selectedDevBundle: String? by lazy {
+    if (BuildConfig.USE_DEV_SUPPORT) null else DevBundleStore.select(this)
+  }
+
 
   override val reactNativeHost: ReactNativeHost =
       object : DefaultReactNativeHost(this@MainApplication) {
@@ -31,10 +35,12 @@ class MainApplication : Application(), ReactApplication {
               add(DownloadPackage())
               add(NavigationBarPackage())
               add(LocalTerminalPackage())
+              add(DevCenterPackage())
               add(SpeechPlaybackPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"
+        override fun getJSBundleFile(): String? = selectedDevBundle
 
         // Independent of BuildConfig.DEBUG: releaseE2e is `debuggable=true`
         // for `adb run-as` but must still load the baked bundle, not from

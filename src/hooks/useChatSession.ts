@@ -1,4 +1,5 @@
 import React, {useRef} from 'react';
+import NativeDevCenter from '../specs/NativeDevCenter';
 import {AccessibilityInfo} from 'react-native';
 
 import {toJS} from 'mobx';
@@ -851,6 +852,8 @@ export const useChatSession = (
     // later) instead of `marker_seen`.
     const tools =
       (cleanCompletionParams.tools as ToolDefinition[] | undefined) ?? [];
+    const localDevRun = pal?.parameters?.localAgentMode === 'agent';
+    if (localDevRun) NativeDevCenter?.record('run tools=' + tools.length + ' allowed=' + palTalents.length);
     const tts: TtsRunState = {
       enabled: ttsStore.streamsReplies,
       started: false,
@@ -917,6 +920,12 @@ export const useChatSession = (
       const TOOL_TOKEN_BUCKET = 10;
 
       for await (const event of events) {
+        if (localDevRun) {
+          if (event.type === 'step_finished') NativeDevCenter?.record('step=' + event.turn + ' calls=' + (event.toolCalls?.length ?? 0));
+          else if (event.type === 'tool_call_finished') NativeDevCenter?.record('tool=' + event.outcome.toolName + ' result=' + event.outcome.result.type);
+          else if (event.type === 'run_finished') NativeDevCenter?.record('finished maxTurns=' + (event.result.hitMaxTurns ? 'yes' : 'no'));
+          else if (event.type === 'run_failed') NativeDevCenter?.record('run_failed');
+        }
         if (lease.signal.aborted && event.type === 'token') {
           continue;
         }
