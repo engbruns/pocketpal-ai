@@ -15,7 +15,8 @@ import {useCameraPermission} from 'react-native-vision-camera';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
 import {observer} from 'mobx-react';
-import {IconButton, Text} from 'react-native-paper';
+import {IconButton, Text, Chip, Button, Dialog, Portal, Switch} from 'react-native-paper';
+import {agentModeStore} from '../../services/localAgent/modeStore';
 
 import {hasVideoCapability} from '../../utils/pal-capabilities';
 
@@ -39,7 +40,7 @@ import {
   voiceModeStore,
 } from '../../store';
 
-import {MessageType} from '../../utils/types';
+import {MessageType, ModelOrigin} from '../../utils/types';
 import {L10nContext, UserContext} from '../../utils';
 import {t} from '../../locales';
 
@@ -180,6 +181,11 @@ export const ChatInput = observer(
     const iconRotation = React.useRef(new Animated.Value(0)).current;
     const activePalId = chatSessionStore.activePalId;
     const currentActivePal = palStore.pals.find(pal => pal.id === activePalId);
+    const [showModes,setShowModes]=React.useState(false);
+    const modes=agentModeStore.getModes(chatSessionStore.activeSessionId,currentActivePal);
+    const localModel=modelStore.activeModel?.origin!==ModelOrigin.REMOTE;
+    const modesLocked=!agentModeStore.ready||modelStore.isGenerationBusy||!!isStopVisible;
+    const updateMode=(key:'agent'|'web')=>agentModeStore.setModes(chatSessionStore.activeSessionId,{...modes,[key]:!modes[key]});
 
     const voiceCapture = useVoiceCapture({
       onTranscript: appendTranscript ?? (() => {}),
@@ -553,7 +559,28 @@ export const ChatInput = observer(
               onStop={voiceCapture.stop}
             />
           ) : (
-            <View style={styles.controlBar}>
+            <View>
+              <View style={[styles.modeBar,{borderTopColor:theme.colors.outlineVariant}]}>
+                <Chip compact icon="tune" onPress={()=>setShowModes(true)}>Режимы</Chip>
+                <Chip compact icon="robot-outline" selected={modes.agent&&localModel} disabled={modesLocked||!localModel} onPress={()=>updateMode('agent')}>Агент</Chip>
+                <Chip compact icon="web" selected={modes.web} disabled={modesLocked} onPress={()=>updateMode('web')}>Поиск</Chip>
+                {showThinkingToggle&&!isCameraActive?<Chip compact icon="brain" selected={isThinkingEnabled} disabled={modesLocked} onPress={()=>supportsEffort&&effortValues.length>0?onEffortCycle?.():onThinkingToggle?.(!isThinkingEnabled)}>{supportsEffort&&isThinkingEnabled&&reasoningEffort?localizedEffort:'Рассуждения'}</Chip>:null}
+              </View>
+              <Portal>
+                <Dialog visible={showModes} onDismiss={()=>setShowModes(false)}>
+                  <Dialog.Title>Режимы чата</Dialog.Title>
+                  <Dialog.Content>
+                    <View style={styles.modeSetting}><Text style={{flex:1}}>Агентный режим</Text><Switch disabled={modesLocked||!localModel} value={modes.agent&&localModel} onValueChange={()=>updateMode('agent')}/></View>
+                    <Text variant="bodySmall">Инструменты устройства доступны только локальной модели.</Text>
+                    <View style={styles.modeSetting}><Text style={{flex:1}}>Интернет-поиск</Text><Switch disabled={modesLocked} value={modes.web} onValueChange={()=>updateMode('web')}/></View>
+                    <Text variant="bodySmall">Провайдер задаётся в настройках. Перед отправкой запроса потребуется подтверждение.</Text>
+                    {showThinkingToggle?<View style={styles.modeSetting}><Text style={{flex:1}}>Рассуждения</Text><Switch disabled={modesLocked} value={isThinkingEnabled} onValueChange={v=>onThinkingToggle?.(v)}/></View>:null}
+                    <Button disabled={modesLocked} onPress={()=>{setShowModes(false);onPalBtnPress?.();}}>Pal: {currentActivePal?.name??'—'}</Button>
+                  </Dialog.Content>
+                  <Dialog.Actions><Button onPress={()=>setShowModes(false)}>Готово</Button></Dialog.Actions>
+                </Dialog>
+              </Portal>
+              <View style={styles.controlBar}>
               {/* Left Controls */}
               <View style={styles.leftControls}>
                 {/* Plus Button for Image Upload (only for regular chat) */}
@@ -638,63 +665,6 @@ export const ChatInput = observer(
                   )}
                 </View>
 
-                {/* Thinking Toggle Button. Graded models (axis-2) cycle
-                  off -> low -> medium -> high; effortless models toggle
-                  on/off. The label shows the current effort when graded. */}
-                {showThinkingToggle && !isCameraActive && (
-                  <TouchableOpacity
-                    testID="thinking-toggle"
-                    style={[
-                      styles.thinkingToggleLeft,
-                      isThinkingEnabled && {backgroundColor: onSurfaceColor},
-                      {borderColor: onSurfaceColorVariant},
-                    ]}
-                    onPress={() =>
-                      supportsEffort && effortValues.length > 0
-                        ? onEffortCycle?.()
-                        : onThinkingToggle?.(!isThinkingEnabled)
-                    }
-                    accessibilityLabel={
-                      supportsEffort && effortValues.length > 0
-                        ? t(
-                            l10n.components.chatInput.thinkingToggle
-                              .cycleEffort,
-                            {
-                              level: localizedEffort ?? '',
-                            },
-                          )
-                        : isThinkingEnabled
-                          ? l10n.components.chatInput.thinkingToggle
-                              .disableThinking
-                          : l10n.components.chatInput.thinkingToggle
-                              .enableThinking
-                    }
-                    accessibilityRole="button">
-                    <AtomIcon
-                      width={14}
-                      height={14}
-                      stroke={
-                        isThinkingEnabled
-                          ? inputBackgroundColor
-                          : onSurfaceColorVariant
-                      }
-                      strokeWidth={2}
-                    />
-                    <Text
-                      testID="thinking-toggle-label"
-                      numberOfLines={1}
-                      style={[
-                        styles.thinkingToggleText,
-                        isThinkingEnabled
-                          ? {color: inputBackgroundColor}
-                          : {color: onSurfaceColorVariant},
-                      ]}>
-                      {supportsEffort && isThinkingEnabled && reasoningEffort
-                        ? localizedEffort
-                        : l10n.components.chatInput.thinkingToggle.thinkText}
-                    </Text>
-                  </TouchableOpacity>
-                )}
               </View>
 
               {/* Right Controls */}
@@ -765,6 +735,7 @@ export const ChatInput = observer(
                     </View>
                   )
                 )}
+              </View>
               </View>
             </View>
           )}

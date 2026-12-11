@@ -170,7 +170,7 @@ const App = observer(() => {
                               headerShown: false,
                             }}
                           />
-                          <Drawer.Screen name={ROUTES.AGENT} component={LocalAgentScreen} options={{title: 'Agent'}} />
+                          <Drawer.Screen name={ROUTES.AGENT} component={LocalAgentScreen} options={{title: 'Агент'}} />
                           <Drawer.Screen
                             name={ROUTES.PALS}
                             component={gestureHandlerRootHOC(PalsScreen)}

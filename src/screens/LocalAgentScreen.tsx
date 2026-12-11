@@ -1,91 +1,67 @@
-import React, {useState,useEffect} from 'react';
-import NativeDevCenter from '../specs/NativeDevCenter';
-import {Alert,ScrollView,StyleSheet} from 'react-native';
-import {Button,Card,Text,TextInput} from 'react-native-paper';
-import {useNavigation} from '@react-navigation/native';
+import React,{useEffect,useState} from 'react';
+import {Alert,ScrollView,StyleSheet,View} from 'react-native';
+import {Button,Card,Text,TextInput,List} from 'react-native-paper';
 import {observer} from 'mobx-react';
-import {chatSessionStore,modelStore,palStore} from '../store';
-import {ModelOrigin} from '../utils/types';
-import {ROUTES} from '../utils/navigationConstants';
-import {profile,type Mode} from '../services/localAgent/profile';
+import {useTheme} from '../hooks';
+import {modelStore} from '../store';
 import {ROOT,TerminalEngine,TERMINAL_HELP,DeviceEngine,saveBridgeKey,clearBridgeKey,hasBridgeKey} from '../services/localAgent/tools';
-
+import {agentModeStore} from '../services/localAgent/modeStore';
+import {RUNTIME_VERSION} from '../services/localAgent/chatModes';
 export const LocalAgentScreen=observer(()=>{
-  const nav=useNavigation<any>();
-  const [key,setKey]=useState('');
-  const [configured,setConfigured]=useState(false);
-  const [busy,setBusy]=useState(false);
-  const [command,setCommand]=useState('help');
-  const [output,setOutput]=useState('');
-  useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));},[]);
-  const report=(e:unknown)=>Alert.alert('Local Agent',e instanceof Error?e.message:String(e));
-  const start=async(mode:Mode)=>{
-    if(busy||modelStore.isGenerationBusy)return;
-    if(!modelStore.activeModel||modelStore.activeModel.origin===ModelOrigin.REMOTE){
-      Alert.alert('Local Agent','Load a local GGUF model first.');return;
-    }
-    setBusy(true);
-    try{
-      await palStore.ready;
-      const data=profile(mode);
-      let pal=palStore.pals.find(p=>p.source==='local'&&p.parameters?.localAgentMode===mode);
-      if(!pal)pal=await palStore.createPal(data);
-      else await palStore.updatePal(pal.id,data);
-      chatSessionStore.resetActiveSession();
-      await chatSessionStore.setActivePal(pal.id);
-      nav.navigate(ROUTES.CHAT);
-    }catch(e){report(e);}finally{setBusy(false);}
-  };
-  const terminal=async()=>{
-    setBusy(true);
-    try{setOutput((await new TerminalEngine().execute({command})).summary);}
-    catch(e){report(e);}finally{setBusy(false);}
-  };
-  const battery=async()=>{
-    setBusy(true);
-    try{setOutput((await new DeviceEngine().execute({action:'battery'})).summary);}
-    catch(e){report(e);}finally{setBusy(false);}
-  };
-  const save=async()=>{try{await saveBridgeKey(key);setKey('');setConfigured(true);}catch(e){report(e);}};
-  const forget=async()=>{try{await clearBridgeKey();setKey('');setConfigured(false);}catch(e){report(e);}};
-  return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <Card><Card.Content style={styles.gap}>
-      <Text variant="headlineSmall">Local Agent 0.2.0</Text>
-      <Text>Локальная модель · реальные инструменты</Text>
-      <Text variant="bodySmall">Model: {modelStore.activeModel?.name??'Not loaded'}</Text>
-      <Button mode="contained" disabled={busy||modelStore.isGenerationBusy} onPress={()=>void start('agent')}>Открыть чат агента</Button>
-      <Button onPress={()=>nav.navigate(ROUTES.MODELS)}>Модели</Button>
-      {NativeDevCenter?<Button mode="outlined" disabled={busy||modelStore.isGenerationBusy} onPress={()=>NativeDevCenter?.open()}>Dev Center · обновления и журнал</Button>:null}
-    </Card.Content></Card>
-    <Card><Card.Content style={styles.gap}>
-      <Text variant="titleMedium">Терминал</Text>
-      <Text variant="bodySmall">{TERMINAL_HELP}</Text>
-      <TextInput label="Command" value={command} onChangeText={setCommand} autoCapitalize="none" autoCorrect={false}/>
-      <Button mode="outlined" disabled={busy||modelStore.isGenerationBusy} onPress={()=>void terminal()}>Выполнить</Button>
-      <Button disabled={busy||modelStore.isGenerationBusy} onPress={()=>void battery()}>Проверить аккумулятор</Button>
-      {output?<Text selectable variant="bodySmall">{output}</Text>:null}
-      <Text variant="bodySmall">Фиксированные команды Android и рабочая папка; не произвольный shell.</Text>
-    </Card.Content></Card>
-    <Card><Card.Content style={styles.gap}>
-      <Text variant="titleMedium">Файлы</Text>
-      <Text selectable variant="bodySmall">{ROOT}</Text>
-      <Text>Поиск, чтение, запись, резервные копии. Внутренняя папка приложения; изменение требует подтверждения.</Text>
-    </Card.Content></Card>
-    <Card><Card.Content style={styles.gap}>
-      <Text variant="titleMedium">Интернет-поиск</Text>
-      <Text>Отдельный чат без доступа к устройству. Настрой Tavily в Settings.</Text>
-      <Button mode="outlined" disabled={busy||modelStore.isGenerationBusy} onPress={()=>void start('web')}>Чат с поиском</Button>
-      <Button onPress={()=>nav.navigate(ROUTES.SETTINGS)}>Настройки</Button>
-    </Card.Content></Card>
-    <Card><Card.Content style={styles.gap}>
-      <Text variant="titleMedium">Внешние исполнители</Text>
-      <Text>Опциональный Termux bridge 0.2.0: Python и общая папка Documents/LocalAgent. AutoPie — будущий адаптер.</Text>
-      <Text variant="bodySmall">{configured?'Ключ сохранён; связь не проверена':'Не настроено'}</Text>
-      <TextInput label="Bridge key" value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false}/>
-      <Button disabled={!key.trim()} onPress={()=>void save()}>Сохранить ключ</Button>
-      <Button disabled={!configured} onPress={()=>void forget()}>Удалить ключ</Button>
-      <Text variant="bodySmall">Python работает с правами Termux; остановка чата не гарантирует остановку внешнего процесса.</Text>
-    </Card.Content></Card>
-  </ScrollView>;
+ const theme=useTheme();
+ const [key,setKey]=useState('');
+ const [configured,setConfigured]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const [command,setCommand]=useState('help');
+ const [output,setOutput]=useState('');
+ const locked=busy||modelStore.isGenerationBusy;
+ useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));},[]);
+ const report=(e:unknown)=>Alert.alert('Агент',e instanceof Error?e.message:String(e));
+ const execute=async(device=false)=>{
+  setBusy(true);
+  try{const result=device?await new DeviceEngine().execute({action:'battery'}):await new TerminalEngine().execute({command});setOutput(result.summary);}
+  catch(e){report(e);}finally{setBusy(false);}
+ };
+ const save=async()=>{try{await saveBridgeKey(key);setKey('');setConfigured(true);}catch(e){report(e);}};
+ const forget=async()=>{try{await clearBridgeKey();setKey('');setConfigured(false);}catch(e){report(e);}};
+ const section=(title:string)=><Text variant="labelMedium" style={{color:theme.colors.onSurfaceVariant,marginHorizontal:4,marginTop:8}}>{title}</Text>;
+ return <ScrollView style={{flex:1,backgroundColor:theme.colors.background}} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+   <View style={styles.heading}>
+    <Text variant="headlineSmall">Агент</Text>
+    <Text variant="bodySmall" style={{color:theme.colors.onSurfaceVariant}}>Программный слой {RUNTIME_VERSION}</Text>
+    <Text variant="bodyMedium">Режимы включаются в самом чате. Здесь настраивается исполнительная часть.</Text>
+   </View>
+   {section('ПОЛИТИКА ИСПОЛНЕНИЯ')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Глубина агентного цикла</Text>
+     <Text variant="bodySmall">Максимум шагов модели с инструментами за одну задачу. Дополнительный итоговый ответ возможен после достижения лимита.</Text>
+     <View style={styles.counter}><Button disabled={locked||!agentModeStore.ready||agentModeStore.maxTurns<=3} onPress={()=>agentModeStore.setMaxTurns(agentModeStore.maxTurns-1)}>−</Button><Text variant="headlineMedium">{agentModeStore.maxTurns}</Text><Button disabled={locked||!agentModeStore.ready||agentModeStore.maxTurns>=20} onPress={()=>agentModeStore.setMaxTurns(agentModeStore.maxTurns+1)}>+</Button></View>
+     <Text variant="bodySmall">Запись файлов, запуск Python и отправка веб-запросов требуют подтверждения.</Text>
+   </Card.Content></Card>
+   {section('ИНСТРУМЕНТЫ')}
+   <Card mode="outlined">
+     <List.Accordion title="Рабочая директория" description="Файлы агента" left={p=><List.Icon {...p} icon="folder-outline"/>}>
+       <View style={styles.detail}><Text selectable variant="bodySmall">{ROOT}</Text><Text>Внутренняя папка. Запись проверяется; при замене сохраняется резервная копия.</Text></View>
+     </List.Accordion>
+     <List.Accordion title="Терминал и устройство" description="Ручная проверка инструментов" left={p=><List.Icon {...p} icon="console"/>}>
+       <View style={styles.detail}>
+         <Text variant="bodySmall">{TERMINAL_HELP}</Text>
+         <TextInput label="Команда" value={command} onChangeText={setCommand} autoCapitalize="none" autoCorrect={false} mode="outlined"/>
+         <Button mode="contained" disabled={locked} onPress={()=>void execute()}>Выполнить</Button>
+         <Button disabled={locked} onPress={()=>void execute(true)}>Проверить аккумулятор</Button>
+         {output?<Text selectable variant="bodySmall">{output}</Text>:null}
+       </View>
+     </List.Accordion>
+   </Card>
+   {section('ВНЕШНИЕ ИСПОЛНИТЕЛИ')}
+   <Card mode="outlined"><List.Accordion title="Termux" description={configured?'Ключ сохранён; связь не проверена':'Не настроено'} left={p=><List.Icon {...p} icon="connection"/>}>
+     <View style={styles.detail}>
+       <Text variant="bodySmall">Необязательный мост 0.2.0. Python работает с разрешениями Termux. Остановка чата не гарантирует остановку внешней программы.</Text>
+       <TextInput mode="outlined" label="Ключ моста" value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false}/>
+       <Button disabled={!key.trim()||locked} onPress={()=>void save()}>Сохранить ключ</Button>
+       <Button disabled={!configured||locked} onPress={()=>void forget()}>Удалить ключ</Button>
+     </View>
+   </List.Accordion></Card>
+ </ScrollView>;
 });
-const styles=StyleSheet.create({content:{padding:16,gap:12,paddingBottom:32},gap:{gap:8}});
+const styles=StyleSheet.create({content:{padding:16,gap:12,paddingBottom:40},heading:{gap:6},gap:{gap:10},counter:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},detail:{padding:16,gap:10}});

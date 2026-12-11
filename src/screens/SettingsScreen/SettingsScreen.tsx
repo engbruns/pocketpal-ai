@@ -1,4 +1,6 @@
 import React, {useState, useEffect, useRef, useContext} from 'react';
+import NativeDevCenter from '../../specs/NativeDevCenter';
+import {RUNTIME_VERSION} from '../../services/localAgent/chatModes';
 import {
   View,
   Platform,
@@ -1691,6 +1693,11 @@ export const SettingsScreen: React.FC = observer(() => {
 
           <LocalApiServerCard />
 
+          {NativeDevCenter?<Card elevation={0} style={styles.card}>
+             <Card.Title title="Разработка"/>
+             <Card.Content><Text>Программный слой {RUNTIME_VERSION}</Text>
+             <Button disabled={modelStore.isGenerationBusy} onPress={()=>NativeDevCenter?.open()}>Центр разработки: обновления и журнал</Button></Card.Content>
+           </Card>:null}
           {/* Export Options */}
           <Card elevation={0} style={styles.card}>
             <Card.Title title={l10n.settings.exportOptions} />

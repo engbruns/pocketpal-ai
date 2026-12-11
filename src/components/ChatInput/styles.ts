@@ -98,6 +98,16 @@ export const createStyles = ({
       paddingTop: 20,
       paddingBottom: 8,
     },
+    modeBar: {
+      flexDirection:'row',
+      flexWrap:'wrap',
+      alignItems:'center',
+      gap:6,
+      paddingHorizontal:12,
+      paddingVertical:6,
+      borderTopWidth:StyleSheet.hairlineWidth,
+    },
+    modeSetting:{flexDirection:'row',alignItems:'center',gap:12,marginTop:8},
     controlBar: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -109,8 +119,10 @@ export const createStyles = ({
     leftControls: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
+      gap: 6,
       flex: 1,
+      minWidth: 0,
+      overflow: 'hidden',
     },
     rightControls: {
       position: 'relative',

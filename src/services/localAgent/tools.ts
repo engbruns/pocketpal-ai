@@ -27,7 +27,7 @@ function serial(fn: () => Promise<TalentResult>): Promise<TalentResult> {
   queue = result;
   return result;
 }
-function confirm(title: string, detail: string, signal?: AbortSignal): Promise<void> {
+export function confirm(title: string, detail: string, signal?: AbortSignal): Promise<void> {
   check(signal);
   return new Promise((resolve, reject) => {
     let done = false;
@@ -41,8 +41,8 @@ function confirm(title: string, detail: string, signal?: AbortSignal): Promise<v
     const cancel = () => finish(false);
     signal?.addEventListener('abort', cancel, {once: true});
     Alert.alert(title, detail, [
-      {text: 'Cancel', style: 'cancel', onPress: cancel},
-      {text: 'Allow', onPress: () => finish(true)},
+      {text: 'Отмена', style: 'cancel', onPress: cancel},
+      {text: 'Разрешить', onPress: () => finish(true)},
     ], {cancelable: true, onDismiss: cancel});
   });
 }
@@ -85,7 +85,7 @@ async function workspace(args: Record<string, unknown>, signal?: AbortSignal) {
     }
     case 'read': return {path: rel, content: await read(path)};
     case 'mkdir':
-      await confirm('Create folder?', rel, signal);
+      await confirm('Создать папку?', rel, signal);
       check(signal);
       await FS.mkdir(path);
       return {created: rel, verified: (await FS.stat(path)).isDirectory()};
@@ -94,7 +94,7 @@ async function workspace(args: Record<string, unknown>, signal?: AbortSignal) {
       if (typeof content !== 'string' || size(content) > 8000) throw new Error('Expected UTF-8 text up to 8 KB.');
       const exists = await FS.exists(path);
       if (exists) await read(path);
-      await confirm(exists ? 'Replace file (backup kept)?' : 'Write file?', rel + '\n\n' + content, signal);
+      await confirm(exists ? 'Заменить файл (с резервной копией)?' : 'Записать файл?', rel + '\n\n' + content, signal);
       check(signal);
       await FS.mkdir(path.slice(0, path.lastIndexOf('/')));
       const backup = exists ? rel + '.bak-' + Date.now() + '-' + Math.random().toString(36).slice(2,8) : null;
@@ -106,6 +106,16 @@ async function workspace(args: Record<string, unknown>, signal?: AbortSignal) {
     }
     default: throw new Error('Unsupported workspace action.');
   }
+}
+export function reviewWebRequest(handler:TalentEngine):TalentEngine {
+  return {name:handler.name,toToolDefinition:()=>handler.toToolDefinition(),execute:(args,ctx)=>serial(async()=>{
+    const field=handler.name==='web_search'?'query':'url';
+    const value=args[field];
+    if(typeof value!=='string'||!value.trim()||value.length>2000) throw new Error('Invalid web request.');
+    await confirm('Отправить запрос в интернет?',value,ctx?.signal);
+    check(ctx?.signal);
+    return handler.execute({[field]:value},ctx);
+  })};
 }
 export class WorkspaceEngine implements TalentEngine {
   readonly name = 'local_workspace';
@@ -141,7 +151,7 @@ export class DeviceEngine implements TalentEngine {
         case 'settings': {
           const page = String(args.page ?? '');
           if (Platform.OS !== 'android' || !Object.prototype.hasOwnProperty.call(settings,page)) throw new Error('Unsupported settings page.');
-          await confirm('Open Android settings?',page,ctx?.signal);
+          await confirm('Открыть настройки Android?',page,ctx?.signal);
           check(ctx?.signal);
           await Linking.sendIntent('android.settings.'+settings[page]);
           return ok({intent_dispatched:page});
@@ -226,14 +236,14 @@ export class TermuxEngine implements TalentEngine {
         case 'write': {
           const path=workspacePath(args.path),content=args.content;
           if(typeof content!=='string'||size(content)>8000) throw new Error('Text up to 8 KB.');
-          await confirm('Write in Termux workspace?',path+'\n\n'+content,signal);
+          await confirm('Записать файл в Termux?',path+'\n\n'+content,signal);
           return ok(await bridge({action:'write',path,content},signal));
         }
         case 'run_python': {
           const path=workspacePath(args.path);
           const preview=await bridge({action:'preview_python',path},signal);
           if(typeof preview.content!=='string'||size(preview.content)>8000||typeof preview.sha256!=='string'||!/^[a-f0-9]{64}$/.test(preview.sha256))throw new Error('Invalid preview.');
-          await confirm('Run Python in Termux?','Runs with Termux permissions, not sandboxed.\n'+path+'\n\n'+preview.content,signal);
+          await confirm('Запустить Python в Termux?','Выполняется с разрешениями Termux, без изоляции.\n'+path+'\n\n'+preview.content,signal);
           const result=await bridge({action:'run_python',path,sha256:preview.sha256},signal,40000);
           if(result.exit_code!==0||result.timed_out!==false)return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Python failed or timed out.'};
           return ok(result);

@@ -18,6 +18,7 @@ import {defaultCompletionParams} from '../utils/completionSettingsVersions';
 import {derivedText} from '../utils/chat';
 import {palStore} from './PalStore';
 import {deriveToolSchemas} from '../services/talents';
+import {agentModeStore} from '../services/localAgent/modeStore';
 import {AgentUiState, initialAgentUiState} from '../services/agent';
 
 /**
@@ -352,6 +353,7 @@ class ChatSessionStore {
   }
 
   resetActiveSession() {
+    agentModeStore.resetDraft();
     runInAction(() => {
       this.newChatPalId = this.activePalId;
       this.newChatSettingsSource = 'pal'; // Reset to default for new chat
@@ -638,6 +640,7 @@ class ChatSessionStore {
       runInAction(() => {
         this.sessions.push(metaData);
         this.activeSessionId = newSession.id;
+        agentModeStore.adoptDraft(newSession.id);
         this.newChatPalId = undefined;
         this.newChatThinkingOverride = undefined;
         this.newChatReasoningEffort = undefined;
