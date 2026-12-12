@@ -1,6 +1,6 @@
 # 0.5.0-alpha — acceptance checklist
 
-Status: not released. Prototype branch only. Tests below require actual observations;
+Status: testing prerelease candidate; physical device acceptance pending. Prototype branch only. Tests below require actual observations;
 a model's assertion of success never constitutes acceptance.
 
 | ID | Test | Expected evidence |
@@ -21,7 +21,6 @@ a model's assertion of success never constitutes acceptance.
 | A14 | Known test board via any compatible installed programmer (CLI, API, app or approved recipe) | Actual flash and independent readback/serial verification. Blocked until compatible executor/board available |
 | A15 | Diagnostic report | No keys, URLs, paths, prompts, device identifiers or installed app names |
 | A16 | Discover unrelated installed tools (e.g. FFmpeg, Git, CAD or a custom CLI); detect missing dependency | Same generic adapters, actual command availability, approved execution, verified output; no dedicated runtime talent or silent install |
-
 | A17 | Analyze a user-selected disposable Markdown vault with nested folders and >80 entries, without application-specific talent | Traverse all pages using observed tokens; report coverage, inaccessible files, link graph and source paths; preserve notes; reject stale listing token; no automatic access to app-private data |
 
 Build gates: current-head TypeScript, targeted regression suite, JS bundle and
@@ -30,7 +29,7 @@ must also be executed; device tests are separate. Do not mark A14 complete merel
 because handoff returned ok. No claim of restart/resume scheduler, full YAML/SDK
 MCP, generic USB flashing, or parallel autonomous subagents.
 
-Release: publish only accepted cumulative APK and matching JS bundle. Verify the
+Release: the user authorized a testing prerelease before phone acceptance. Publish only after exact-head TypeScript, regression tests, native naming test, Android build/payload/signature and matching JS ZIP/runtime checks. Do not mark the release device-accepted or merge it to stable until physical tests pass. Verify the
 exact downloaded APK and inner update ZIP separately, not GitHub Actions outer ZIP
 or Git blob/commit SHA. Record release URLs, byte sizes, file SHA-256, native
 fingerprint, exact commit and device acceptance results in LOCAL_AGENT_STATE.md.

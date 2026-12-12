@@ -253,6 +253,34 @@ jobs:
       - name: Verify the Plus store gate
         run: scripts/verify-plus-gate.sh android/app/build/outputs/apk/prod/release/app-prod-release.apk --ungated
 
+      - name: Alpha native naming regression
+        if: github.ref == 'refs/heads/prototype/0.5.0'
+        working-directory: android
+        run: ./gradlew :app:testProdReleaseUnitTest --tests com.pocketpal.LocalBatchNamesTest
+
+      - name: Package matching alpha JS update
+        if: github.ref == 'refs/heads/prototype/0.5.0'
+        run: |
+          set -euo pipefail
+          mkdir -p alpha-js/assets
+          yarn react-native bundle --platform android --dev false --entry-file index.js --bundle-output alpha-js/index.android.bundle --assets-dest alpha-js/assets
+          export RUNTIME=$(node scripts/local-agent-runtime.mjs)
+          export BUNDLE_SHA=$(sha256sum alpha-js/index.android.bundle | cut -d' ' -f1)
+          node -e 'require("fs").writeFileSync("alpha-js/manifest.json", JSON.stringify({format:1,runtime:process.env.RUNTIME,bundleSha256:process.env.BUNDLE_SHA,revision:process.env.GITHUB_SHA}))'
+          cd alpha-js
+          zip -q LocalAgent-JS-update.zip manifest.json index.android.bundle
+          sha256sum LocalAgent-JS-update.zip > SHA256SUMS.txt
+
+      - name: Upload matching alpha JS package
+        if: github.ref == 'refs/heads/prototype/0.5.0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-agent-alpha-js-update
+          retention-days: 7
+          path: |
+            alpha-js/LocalAgent-JS-update.zip
+            alpha-js/SHA256SUMS.txt
+
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
@@ -289,3 +317,98 @@ jobs:
           gh release create "local-agent-native-${GITHUB_SHA:0:12}" --target "$GITHUB_SHA" --prerelease --title "Local Agent native test ${GITHUB_SHA:0:12}" --notes-file release-integrity.txt Local-Agent-Android.apk SHA256SUMS.txt
 
 
+
+  publish-alpha:
+    needs: build-android
+    if: github.repository == 'engbruns/pocketpal-ai' && github.ref == 'refs/heads/prototype/0.5.0' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: local-agent-native-apk
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: local-agent-alpha-js-update
+          path: js
+      - name: Verify and publish cumulative testing prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: engbruns/pocketpal-ai
+        run: |
+          set -euo pipefail
+          (cd js && sha256sum -c SHA256SUMS.txt)
+          mv dist/app-prod-release.apk dist/Local-Agent-Android.apk
+          cp js/LocalAgent-JS-update.zip dist/
+          cd dist
+          unzip -tq Local-Agent-Android.apk
+          unzip -tq LocalAgent-JS-update.zip
+          SDK_TOOLS=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -x "$SDK_TOOLS"
+          "$SDK_TOOLS" verify --print-certs Local-Agent-Android.apk | tee apk-signature.txt
+          AAPT="$(dirname "$SDK_TOOLS")/aapt"
+          "$AAPT" dump badging Local-Agent-Android.apk > apk-badging.txt
+          grep -F "package: name='com.engbruns.localagent' versionCode='165' versionName='0.5.0-alpha'" apk-badging.txt
+          python3 - <<'PY'
+          import hashlib, json, os, re, zipfile
+          with zipfile.ZipFile("Local-Agent-Android.apk") as apk:
+              runtime=apk.read("assets/local-agent-runtime.txt").decode().strip()
+              assert re.fullmatch(r"[a-f0-9]{64}",runtime), "Invalid APK runtime"
+              assert apk.getinfo("assets/index.android.bundle").file_size > 0
+          with zipfile.ZipFile("LocalAgent-JS-update.zip") as z:
+              assert sorted(z.namelist()) == ["index.android.bundle","manifest.json"]
+              m=json.loads(z.read("manifest.json"))
+              assert m["format"]==1 and m["revision"]==os.environ["GITHUB_SHA"]
+              assert m["runtime"]==runtime, "APK and JS runtime mismatch"
+              assert hashlib.sha256(z.read("index.android.bundle")).hexdigest()==m["bundleSha256"]
+          with open("runtime.txt","w") as f: f.write(runtime+"\n")
+          PY
+          sha256sum Local-Agent-Android.apk LocalAgent-JS-update.zip > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          {
+            echo '## Local Agent 0.5.0-alpha — device testing'
+            echo
+            echo 'Cumulative APK. Experimental prerelease: automated build gates passed; physical device acceptance pending.'
+            echo 'Install the APK first; do not import the JS ZIP into an older native core. The APK already includes the current bundle.'
+            echo 'Test signing is retained. Back up important data and keep the previous working APK; do not uninstall to work around a signature mismatch.'
+            echo 'Domain-specific software stays external. USB permission does not imply a compatible programmer, and Android may suspend background execution.'
+            echo
+            echo "Revision: $GITHUB_SHA"
+            echo "Native runtime: $(cat runtime.txt)"
+            echo
+            echo 'Exact downloadable files:'
+            while read -r hash file; do
+              printf '%s: SHA-256 %s; %s bytes\n' "$file" "$hash" "$(stat -c%s "$file")"
+            done < SHA256SUMS.txt
+            echo
+            echo 'APK signature verification:'
+            grep 'certificate SHA-256 digest' apk-signature.txt
+            echo
+            echo "Device checklist: https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/LOCAL_AGENT_050_ACCEPTANCE.md"
+          } | tee release-notes.txt
+          cat release-notes.txt >> "$GITHUB_STEP_SUMMARY"
+          TAG=local-agent-v0.5.0-alpha
+          # Never replace an already published version or its assets.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release already exists; inspect it or advance version, never overwrite."
+            exit 1
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease --title "Local Agent 0.5.0-alpha" --notes-file release-notes.txt Local-Agent-Android.apk LocalAgent-JS-update.zip SHA256SUMS.txt
+          gh api "repos/$GH_REPO/releases/tags/$TAG" > remote-release.json
+          python3 - <<'PY'
+          import hashlib, json, os
+          release=json.load(open("remote-release.json"))
+          assert release["draft"] and release["prerelease"]
+          assert release["target_commitish"]==os.environ["GITHUB_SHA"]
+          assets={a["name"]:a for a in release["assets"]}
+          for name in ("Local-Agent-Android.apk","LocalAgent-JS-update.zip","SHA256SUMS.txt"):
+              h=hashlib.sha256()
+              with open(name,"rb") as f:
+                  for chunk in iter(lambda:f.read(1024*1024),b""): h.update(chunk)
+              assert assets[name]["size"]==os.path.getsize(name), name+" size mismatch"
+              assert assets[name]["digest"]=="sha256:"+h.hexdigest(), name+" digest mismatch"
+          PY
+          gh release edit "$TAG" --draft=false --latest=false

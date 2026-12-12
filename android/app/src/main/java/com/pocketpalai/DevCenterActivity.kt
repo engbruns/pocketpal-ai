@@ -19,7 +19,7 @@ class DevCenterActivity : Activity() {
   private var busy = false
   private var expected = ""
   private fun refresh() {
-    status.text = "Native core 0.5.0-alpha.dev1\nRuntime: " + DevBundleStore.runtime(this) +
+    status.text = "Native core 0.5.0-alpha\nRuntime: " + DevBundleStore.runtime(this) +
       "\nSelected: " + DevBundleStore.status(this)
   }
   override fun onCreate(savedInstanceState: Bundle?) {
