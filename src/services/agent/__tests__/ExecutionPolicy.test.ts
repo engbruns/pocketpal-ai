@@ -64,3 +64,15 @@ describe('Local Agent execution policy',()=>{
     expect(execute).toHaveBeenCalledTimes(2);
   });
 });
+
+
+describe('unknown external effect',()=>{
+  it('blocks siblings and emits a deterministic warning, never replaying an uncertain operation',async()=>{
+    const unknown=jest.fn(async():Promise<TalentResult>=>({type:'error',summary:'No callback',errorMessage:'unknown',errorCode:'external_unknown'}));
+    const other=jest.fn(async():Promise<TalentResult>=>({type:'text',summary:'done'}));
+    const {events,completion}=await run([result(call('a','local_termux'),call('b','local_autopie'))],[talent('local_termux',unknown),talent('local_autopie',other)]);
+    expect(unknown).toHaveBeenCalledTimes(1);expect(other).not.toHaveBeenCalled();
+    expect(completion).toHaveBeenCalledTimes(1);
+    expect(events).toContainEqual({type:'token',delta:{content:'External operation outcome is unknown. Further actions stopped; verify the external executor before retrying.'}});
+  });
+});

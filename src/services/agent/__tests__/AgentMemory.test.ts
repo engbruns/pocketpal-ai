@@ -39,3 +39,30 @@ describe('AgentMemory',()=>{
   });
   it('clamps the trigger threshold',()=>{expect(clampThreshold(90)).toBe(85);expect(clampThreshold(2)).toBe(60);expect(clampThreshold(undefined)).toBe(75);});
 });
+
+
+describe('deterministic pruning',()=>{
+  it('archives long old tool output before semantic summarization and keeps the recent round',async()=>{
+    const old='Old verified result '.repeat(450);
+    const messages=[
+      {role:'system',content:'Use tools'},
+      {role:'user',content:'Earlier exact constraint'},
+      {role:'assistant',content:'',tool_calls:[{id:'old',type:'function',function:{name:'web_search',arguments:'{}'}}]},
+      {role:'tool',tool_call_id:'old',content:old},
+      {role:'assistant',content:'Previous answer'},
+      {role:'user',content:'Now search the corrected term'},
+      {role:'assistant',content:'',tool_calls:[{id:'new',type:'function',function:{name:'web_search',arguments:'{}'}}]},
+      {role:'tool',tool_call_id:'new',content:'Recent result'},
+    ] as NonNullable<ApiCompletionParams['messages']>;
+    const save=jest.fn(async(_c:MemoryCheckpoint)=>{});
+    const summarize=jest.fn(async()=>({text:'bad',content:'bad'}));
+    const m=new AgentMemory(messages,{contextLength:2048,threshold:75,measure,save});
+    const selected=await m.compact({messages},summarize);
+    expect(JSON.stringify(selected)).toContain('Archived result entry 3');
+    expect(JSON.stringify(selected)).toContain('Earlier exact constraint');
+    expect(JSON.stringify(selected)).toContain('Recent result');
+    expect(summarize).not.toHaveBeenCalled();
+    expect(save.mock.calls[0][0].archive).toContain(old);
+    expect(m.lastStats?.semantic).toBe(false);
+  });
+});

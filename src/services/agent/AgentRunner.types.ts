@@ -112,7 +112,9 @@ export interface AgentRunOptions {
   messageId: string;
   maxTurns?: number;
   /** Local Agent: serialize calls, enforce denials and suppress failed repetitions. */
-  executionPolicy?: {deniedMessage: string};
+  executionPolicy?: {deniedMessage: string; unknownMessage?: string};
+  /** Keep a short schema list for local Agent mode. */
+  toolDiscovery?: boolean;
   /** Explicit web-only search preflight; never enables a disabled tool. */
   searchGuard?: boolean;
   memory?: import('./AgentMemory').AgentMemory;

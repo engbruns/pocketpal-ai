@@ -943,8 +943,9 @@ export const useChatSession = (
         allowedTalentNames: palTalents,
         maxTurns,
         searchGuard: modes.web && !modes.agent,
+        toolDiscovery: modes.agent && local,
         memory,
-        executionPolicy: localDevRun ? {deniedMessage: uiStore.language === 'ru' ? 'Операция отменена по вашему отказу. Дальнейшие действия по этой задаче остановлены. Ранее выполненные операции не отменены.' : 'Operation declined. No further actions will be performed for this task. Earlier completed operations were not undone.'} : undefined,
+        executionPolicy: localDevRun ? {deniedMessage: uiStore.language === 'ru' ? 'Операция отменена по вашему отказу. Дальнейшие действия по этой задаче остановлены. Ранее выполненные операции не отменены.' : 'Operation declined. No further actions will be performed for this task. Earlier completed operations were not undone.', unknownMessage: uiStore.language === 'ru' ? 'Результат внешней операции неизвестен. Агент остановил дальнейшие действия. Проверьте состояние внешней программы перед повторным запуском.' : 'External operation outcome is unknown. Further actions stopped; verify the external program before retrying.'} : undefined,
         talentLookup: name => {
           if(!palTalents.includes(name))return undefined;
           const handler=name===memory?.name?memory:talentRegistry.get(name);

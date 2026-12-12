@@ -2673,3 +2673,25 @@ describe('explicit web-only search guard', () => {
     expect(engine.completion).not.toHaveBeenCalled();
   });
 });
+
+
+describe('run-local tool discovery integration',()=>{
+  it('advertises short schemas then exposes a discovered tool while using the original lookup',async()=>{
+    const findCall={id:'find',type:'function' as const,function:{name:'local_find_tools',arguments:'{"query":"Termux Python"}'}};
+    const runCall={id:'exec',type:'function' as const,function:{name:'local_termux',arguments:'{}'}};
+    const engine=makeScriptedEngine({scripts:[
+      {tokens:[],result:{text:'',content:'',tool_calls:[findCall]}},
+      {tokens:[],result:{text:'',content:'',tool_calls:[runCall]}},
+      {tokens:[],result:{text:'Done',content:'Done'}},
+    ]});
+    const invoked=jest.fn(()=>({type:'text' as const,summary:'done'}));
+    const names=['local_workspace','local_device','local_terminal','local_android','local_shared_workspace','local_autopie','local_termux'];
+    const handlers=names.map(n=>makeTalent(n,n==='local_termux'?invoked:()=>({type:'text',summary:'fixture'})));
+    const initialParams={messages:[{role:'user',content:'проверь батарею'}],tools:handlers.map(h=>h.toToolDefinition())} as ApiCompletionParams;
+    await collect(runAgent({engine,initialParams,allowedTalentNames:names,talentLookup:n=>handlers.find(h=>h.name===n),triggerMarkers:[],messageId:'discovery',executionPolicy:{deniedMessage:'denied'},toolDiscovery:true}));
+    const calls=(engine.completion as jest.Mock).mock.calls;
+    expect(calls[0][0].tools.length).toBeLessThan(names.length);
+    expect(calls[1][0].tools.map((d:any)=>d.function.name)).toContain('local_termux');
+    expect(invoked).toHaveBeenCalledTimes(1);
+  });
+});

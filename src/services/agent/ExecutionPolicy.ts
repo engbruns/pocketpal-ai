@@ -38,8 +38,10 @@ export class ExecutionPolicy {
     return {...cached.outcome,callId:call.id,result:{type:'text',summary:responseContent},responseContent};
   }
   denied=false;
+  uncertainExternal=false;
 
   before(call: AgentToolCall): string | undefined {
+    if(this.uncertainExternal)return 'Skipped: external operation outcome is unknown. Verify it before retrying.';
     if(this.denied)return 'Skipped: user declined a previous operation. No further actions in this task.';
     if(this.disabled.has(call.function.name))return 'Skipped: this tool is unavailable for the current task.';
     if((this.failed.get(fingerprint(call))??0)>=2)return 'Skipped: identical call already failed twice. Do not repeat.';
@@ -59,7 +61,12 @@ export class ExecutionPolicy {
       return;
     }
     const name=call.function.name;
-    if(result.errorCode==='method_declined'||result.errorCode==='external_unknown'){
+    if(result.errorCode==='external_unknown'){
+      this.uncertainExternal=true;
+      this.disabled.add(name);
+      return;
+    }
+    if(result.errorCode==='method_declined'){
       this.disabled.add(name);
       return;
     }

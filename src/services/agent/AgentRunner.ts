@@ -16,6 +16,7 @@ import type {
 import type {TalentResult, ToolDefinition} from '../talents/types';
 import {ExecutionPolicy, policyOutcome} from './ExecutionPolicy';
 import {SearchGuard} from './SearchGuard';
+import {ToolDiscovery} from './ToolDiscovery';
 
 export const DEFAULT_MAX_TURNS = 5;
 
@@ -270,9 +271,15 @@ export async function* runAgent(
     signal,
     executionPolicy,
     searchGuard,
+    toolDiscovery,
     memory,
   } = options;
   const policy = executionPolicy ? new ExecutionPolicy() : undefined;
+  const definitions=(initialParams.tools as ToolDefinition[] | undefined)??[];
+  const discovery=policy && toolDiscovery && definitions.length>5
+    ? new ToolDiscovery(definitions,allowedTalentNames,initialParams.messages??[]) : undefined;
+  const effectiveNames=discovery?[...allowedTalentNames,discovery.name]:allowedTalentNames;
+  const lookup=(name:string)=>name===discovery?.name?discovery:talentLookup(name);
   const guardedSearch = policy && searchGuard && allowedTalentNames.includes('web_search')
     ? SearchGuard.from(initialParams.messages ?? []) : undefined;
 
@@ -349,8 +356,9 @@ export async function* runAgent(
 
       // Bridge engine streaming callback into the iterator.
       const queue = new EventQueue<AgentEvent>();
-      const activeNames = policy ? allowedTalentNames.filter(name => !policy.disabled.has(name)) : allowedTalentNames;
-      const activeTools = policy
+      const activeNames = policy ? effectiveNames.filter(name => !policy.disabled.has(name)) : effectiveNames;
+      discovery?.setActive(activeNames);
+      const activeTools = discovery ? discovery.visible() : policy
         ? (initialParams.tools as ToolDefinition[] | undefined)?.filter(tool => activeNames.includes(tool.function.name))
         : initialParams.tools;
       let turnParams: ApiCompletionParams = isForcedFinal
@@ -527,7 +535,7 @@ export async function* runAgent(
             const replay=policy.replayCompleted(call);
             if(replay){outcome=replay;}
             else {
-              outcome = await executeOne(call, activeNames, talentLookup, toolController.signal);
+              outcome = await executeOne(call, activeNames, lookup, toolController.signal);
               policy.observe(call, outcome);
             }
           }
@@ -592,6 +600,15 @@ export async function* runAgent(
       for (const outcome of outcomes) guardedSearch?.observe(outcome);
       memory?.observe(calls,outcomes,finishedResult);
 
+      if (policy?.uncertainExternal) {
+        turn+=1;
+        const content=executionPolicy!.unknownMessage??'External operation outcome is unknown. Further actions stopped; verify the external executor before retrying.';
+        yield {type:'step_started',turn,isFollowUp:true};
+        yield {type:'token',delta:{content}};
+        yield {type:'step_finished',turn,toolCalls:undefined};
+        lastResult={...finishedResult,text:content,content,reasoning_content:undefined,tool_calls:undefined};
+        break;
+      }
       if (policy?.denied) {
         // A deterministic closing message, not another model call that could ask for permission again.
         turn += 1;
