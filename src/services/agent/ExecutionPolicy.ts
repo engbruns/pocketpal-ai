@@ -23,7 +23,18 @@ function privateWriteTarget(call:AgentToolCall):string|undefined {
   return undefined;
 }
 
+const isWeb=(name:string)=>name==='web_search'||name==='read_url';
+// Match executor transport errors, not snippets, HTTP statuses or empty hits.
+const transportError=(message:string)=>/^(?:timed out|timeout|network request failed|failed to fetch|fetch failed|network error|internet connection appears to be offline|unable to resolve host|no internet connection)(?:[.!])?$/i.test(message.trim());
+
 export class ExecutionPolicy {
+  readonly webTransportBlocked=new Set<string>();
+  private transportFailures=new Map<string,number>();
+  webFailureMessage(russian:boolean):string {
+    return russian
+      ? 'Сетевой инструмент не ответил после двух последовательных ошибок соединения. Повторные обращения к нему в этой задаче остановлены. Это не означает отсутствия информации в интернете. Проверьте подключение и повторите запрос.'
+      : 'A web tool failed twice consecutively due to connection errors. Further calls to that tool are stopped for this task. This is not evidence that the information is absent. Check the connection and retry.';
+  }
   readonly disabled=new Set<string>();
   private failed=new Map<string,number>();
   private completed=new Map<string,{key:string;outcome:AgentToolOutcome}>();
@@ -43,6 +54,7 @@ export class ExecutionPolicy {
   before(call: AgentToolCall): string | undefined {
     if(this.uncertainExternal)return 'Skipped: external operation outcome is unknown. Verify it before retrying.';
     if(this.denied)return 'Skipped: user declined a previous operation. No further actions in this task.';
+    if(this.webTransportBlocked.has(call.function.name))return 'Skipped: two consecutive network transport failures. Do not retry this tool until the next user task.';
     if(this.disabled.has(call.function.name))return 'Skipped: this tool is unavailable for the current task.';
     if((this.failed.get(fingerprint(call))??0)>=2)return 'Skipped: identical call already failed twice. Do not repeat.';
     return undefined;
@@ -54,6 +66,17 @@ export class ExecutionPolicy {
     if(target!==undefined){
       if(result.type==='text')this.completed.set(target,{key:fingerprint(call),outcome});
       else this.completed.delete(target); // failed writes may have changed state
+    }
+    if(isWeb(call.function.name)){
+      const name=call.function.name;
+      if(result.type==='error'&&transportError(result.errorMessage)){
+        const count=(this.transportFailures.get(name)??0)+1;
+        this.transportFailures.set(name,count);
+        if(count>=2){this.webTransportBlocked.add(name);this.disabled.add(name);}
+        return;
+      }
+      // A response, including an empty search, is not a connection failure.
+      this.transportFailures.delete(name);
     }
     if(result.type!=='error')return;
     if(result.errorCode==='user_declined'){

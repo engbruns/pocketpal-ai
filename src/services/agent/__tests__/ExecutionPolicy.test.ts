@@ -76,3 +76,28 @@ describe('unknown external effect',()=>{
     expect(events).toContainEqual({type:'token',delta:{content:'External operation outcome is unknown. Further actions stopped; verify the external executor before retrying.'}});
   });
 });
+
+describe('T07 — bounded web transport errors',()=>{
+  it('stops a search-only task after two timeouts even when the query changes',async()=>{
+    const search=jest.fn(async()=>error('timed out'));
+    const {events,completion}=await run([result(call('a','web_search',{query:'one'})),result(call('b','web_search',{query:'two'})),result(call('c','web_search',{query:'three'}))],[talent('web_search',search)]);
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(completion).toHaveBeenCalledTimes(2);
+    expect(events.some(e=>e.type==='token'&&e.delta.content?.includes('failed twice consecutively'))).toBe(true);
+  });
+  it('does not disable local tools or an independent reader after search timeouts',async()=>{
+    const search=jest.fn(async()=>error('timed out'));
+    const device=jest.fn(async():Promise<TalentResult>=>({type:'text',summary:'device'}));
+    const reader=jest.fn(async():Promise<TalentResult>=>({type:'text',summary:'page'}));
+    await run([result(call('a','web_search',{query:'one'})),result(call('b','web_search',{query:'two'}),call('c','web_search',{query:'three'}),call('d','local_device'),call('e','read_url'))],[talent('web_search',search),talent('local_device',device),talent('read_url',reader)]);
+    expect(search).toHaveBeenCalledTimes(2);expect(device).toHaveBeenCalledTimes(1);expect(reader).toHaveBeenCalledTimes(1);
+  });
+  it('resets consecutive failure count after a response and on a new task',()=>{
+    const p=new ExecutionPolicy(),c=call('a','web_search',{query:'one'});
+    const observe=(r:TalentResult)=>p.observe(c,{callId:c.id,toolName:c.function.name,result:r,responseContent:r.summary});
+    observe(error('timed out'));observe(error('no results'));observe(error('timed out'));
+    expect(p.before(c)).toBeUndefined();
+    observe(error('timed out'));expect(p.before(c)).toContain('two consecutive');
+    expect(new ExecutionPolicy().before(c)).toBeUndefined();
+  });
+});

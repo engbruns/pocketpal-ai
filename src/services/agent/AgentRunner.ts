@@ -347,7 +347,8 @@ export async function* runAgent(
       const guardedQuery = !isForcedFinal && !policy?.disabled.has('web_search')
         ? guardedSearch?.nextQuery() : undefined;
       if (guardedSearch?.unresolved && !guardedQuery) {
-        const content = guardedSearch.limitation();
+        const russian=/[А-Яа-яЁё]/.test(String((initialParams.messages??[]).filter(m=>m.role==='user').slice(-1)[0]?.content??''));
+        const content = policy?.webTransportBlocked.has('web_search')?policy.webFailureMessage(russian):guardedSearch.limitation();
         yield {type: 'token', delta: {content}};
         yield {type: 'step_finished', turn, toolCalls: undefined};
         lastResult = {text: content, content} as CompletionResult;
@@ -629,6 +630,21 @@ export async function* runAgent(
       for (const outcome of outcomes) guardedSearch?.observe(outcome);
       memory?.observe(calls,outcomes,finishedResult);
 
+      // In a web-only task, stop after transport failures when the other
+      // web tool has not been supplied an explicit URL by the user.
+      // Mixed tasks can continue using local tools or another web adapter.
+      const latestUser=String((initialParams.messages??[]).filter(m=>m.role==='user').slice(-1)[0]?.content??'');
+      if(policy?.webTransportBlocked.size&&allowedTalentNames.every(name=>name==='web_search'||name==='read_url')&&
+        (allowedTalentNames.every(name=>policy.disabled.has(name))||
+         (policy.webTransportBlocked.has('web_search')&&!/https?:\/\//i.test(latestUser)))){
+        turn+=1;
+        const content=policy.webFailureMessage(/[А-Яа-яЁё]/.test(latestUser));
+        yield {type:'step_started',turn,isFollowUp:true};
+        yield {type:'token',delta:{content}};
+        yield {type:'step_finished',turn,toolCalls:undefined};
+        lastResult={...finishedResult,text:content,content,reasoning_content:undefined,tool_calls:undefined};
+        break;
+      }
       if (policy?.uncertainExternal) {
         turn+=1;
         const content=executionPolicy!.unknownMessage??'External operation outcome is unknown. Further actions stopped; verify the external executor before retrying.';
@@ -667,6 +683,9 @@ export async function* runAgent(
         outcomes,
         policy ? undefined : finishedResult.reasoning_content,
       );
+      if(policy?.webTransportBlocked.size){
+        messages=[...(messages??[]),{role:'user',content:'[Execution policy] '+policy.webFailureMessage(false)+' Disabled tools: '+[...policy.webTransportBlocked].join(', ')+'. Continue only with genuinely useful available tools. Explain the connection failure; do not present unavailable evidence as verified.'} as NonNullable<ApiCompletionParams['messages']>[number]];
+      }
       const evidenceNote=evidence?.note();
       if(evidenceNote)messages=[...(messages??[]),{role:'user',content:'[Execution evidence reminder] '+evidenceNote} as NonNullable<ApiCompletionParams['messages']>[number]];
       turn += 1;
