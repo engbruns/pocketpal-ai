@@ -13,7 +13,8 @@ import type {
   AgentRunResult,
   TokenDelta,
 } from './AgentRunner.types';
-import type {TalentResult} from '../talents/types';
+import type {TalentResult, ToolDefinition} from '../talents/types';
+import {ExecutionPolicy, policyOutcome} from './ExecutionPolicy';
 
 export const DEFAULT_MAX_TURNS = 5;
 
@@ -266,7 +267,9 @@ export async function* runAgent(
     messageId,
     maxTurns = DEFAULT_MAX_TURNS,
     signal,
+    executionPolicy,
   } = options;
+  const policy = executionPolicy ? new ExecutionPolicy() : undefined;
 
   yield {type: 'run_started', messageId};
 
@@ -328,9 +331,13 @@ export async function* runAgent(
 
       // Bridge engine streaming callback into the iterator.
       const queue = new EventQueue<AgentEvent>();
+      const activeNames = policy ? allowedTalentNames.filter(name => !policy.disabled.has(name)) : allowedTalentNames;
+      const activeTools = policy
+        ? (initialParams.tools as ToolDefinition[] | undefined)?.filter(tool => activeNames.includes(tool.function.name))
+        : initialParams.tools;
       const turnParams: ApiCompletionParams = isForcedFinal
         ? {...initialParams, messages, tools: undefined}
-        : {...initialParams, messages};
+        : policy ? {...initialParams, messages, tools: activeTools?.length ? activeTools : undefined} : {...initialParams, messages};
 
       // Track engine failure separately so we can fully await the
       // promise (no unhandled rejection) before yielding the
@@ -460,6 +467,27 @@ export async function* runAgent(
         break;
       }
 
+      const outcomes: AgentToolOutcome[] = [];
+      let suppressed = 0;
+      if (policy) {
+        // Do not pre-dispatch calls: a user's denial must be observed before the next operation.
+        for (const call of calls) {
+          yield {type: 'tool_call_started', call};
+          const blocked = policy.before(call);
+          let outcome: AgentToolOutcome;
+          if (toolController.signal.aborted) {
+            outcome = cancelledOutcome(call);
+          } else if (blocked) {
+            suppressed += 1;
+            outcome = policyOutcome(call, blocked);
+          } else {
+            outcome = await executeOne(call, activeNames, talentLookup, toolController.signal);
+            policy.observe(call, outcome);
+          }
+          outcomes.push(outcome);
+          yield {type: 'tool_call_finished', outcome};
+        }
+      } else {
       for (const call of calls) {
         yield {type: 'tool_call_started', call};
       }
@@ -503,14 +531,25 @@ export async function* runAgent(
         }
       };
       pump();
-      const outcomes: AgentToolOutcome[] = [];
       for (const slot of slots) {
         const outcome = await slot.promise;
         outcomes.push(outcome);
         yield {type: 'tool_call_finished', outcome};
       }
+      }
 
       if (signal?.aborted) {
+        break;
+      }
+
+      if (policy?.denied) {
+        // A deterministic closing message, not another model call that could ask for permission again.
+        turn += 1;
+        const content = executionPolicy!.deniedMessage;
+        yield {type: 'step_started', turn, isFollowUp: true};
+        yield {type: 'token', delta: {content}};
+        yield {type: 'step_finished', turn, toolCalls: undefined};
+        lastResult = {...finishedResult, text: content, content, reasoning_content: undefined, tool_calls: undefined};
         break;
       }
 
@@ -534,7 +573,13 @@ export async function* runAgent(
       );
       turn += 1;
 
-      if (turn >= maxTurns) {
+      if (policy && (suppressed === calls.length || allowedTalentNames.every(name => policy.disabled.has(name)))) {
+        forceFinal = true;
+        messages = [...(messages ?? []), {
+          role: 'user',
+          content: '(Execution policy stopped unavailable or repeated failing tools. Give a final report using only verified results. State which actions failed or were not performed; do not guess missing facts or claim completion.)',
+        } as unknown as NonNullable<ApiCompletionParams['messages']>[number]];
+      } else if (turn >= maxTurns) {
         // Cap reached mid tool-request: run one closing no-tools completion so
         // the run never ends on an unanswered tool request.
         forceFinal = true;

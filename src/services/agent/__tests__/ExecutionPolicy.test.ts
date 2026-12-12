@@ -1,0 +1,47 @@
+import {runAgent} from '../AgentRunner';
+import type {AgentEvent} from '../AgentRunner.types';
+import type {CompletionEngine, CompletionResult, ApiCompletionParams} from '../../../utils/completionTypes';
+import type {TalentEngine, TalentResult} from '../../talents/types';
+
+const call=(id:string,name:string,args:Record<string,unknown>={})=>({id,type:'function' as const,function:{name,arguments:JSON.stringify(args)}});
+const result=(...calls:ReturnType<typeof call>[]):CompletionResult=>({text:'',content:'',tool_calls:calls});
+const error=(message:string):TalentResult=>({type:'error',summary:message,errorMessage:message});
+const talent=(name:string,execute:TalentEngine['execute']):TalentEngine=>({name,execute,toToolDefinition:()=>({type:'function',function:{name,description:name,parameters:{}}})});
+async function run(scripts:CompletionResult[],handlers:TalentEngine[]){
+  const completion=jest.fn(async (_params:ApiCompletionParams)=>scripts.shift()??{text:'final',content:'final'});
+  const engine:CompletionEngine={completion,stopCompletion:jest.fn(async()=>{})};
+  const events:AgentEvent[]=[];
+  for await(const event of runAgent({engine,initialParams:{messages:[],tools:handlers.map(t=>t.toToolDefinition())} as ApiCompletionParams,
+    allowedTalentNames:handlers.map(t=>t.name),talentLookup:name=>handlers.find(t=>t.name===name),
+    triggerMarkers:[],messageId:'test',maxTurns:8,executionPolicy:{deniedMessage:'Stopped by user'}}))events.push(event);
+  return {events,completion};
+}
+
+describe('Local Agent execution policy',()=>{
+  it('does not dispatch another tool after a refusal, even in the same batch, and does not ask the model again',async()=>{
+    const denied=jest.fn(async():Promise<TalentResult>=>({type:'error',summary:'denied',errorMessage:'denied',errorCode:'user_declined'}));
+    const other=jest.fn(async():Promise<TalentResult>=>({type:'text',summary:'done'}));
+    const {events,completion}=await run([result(call('a','local_workspace'),call('b','local_terminal'))],[talent('local_workspace',denied),talent('local_terminal',other)]);
+    expect(denied).toHaveBeenCalledTimes(1);expect(other).not.toHaveBeenCalled();expect(completion).toHaveBeenCalledTimes(1);
+    expect(events).toContainEqual({type:'token',delta:{content:'Stopped by user'}});
+    expect(events.filter(e=>e.type==='tool_call_finished')).toHaveLength(2);
+  });
+  it('disables failed web reader but permits an unrelated tool and omits the reader from the next schema',async()=>{
+    const read=jest.fn(async()=>error('request failed (401)'));
+    const device=jest.fn(async():Promise<TalentResult>=>({type:'text',summary:'device'}));
+    const {completion}=await run([result(call('a','read_url',{url:'a'}),call('b','read_url',{url:'b'}),call('c','local_device')),result(call('d','read_url',{url:'c'}))],[talent('read_url',read),talent('local_device',device)]);
+    expect(read).toHaveBeenCalledTimes(1);expect(device).toHaveBeenCalledTimes(1);
+    expect(completion.mock.calls[1][0].tools).toEqual([expect.objectContaining({function:expect.objectContaining({name:'local_device'})})]);
+    expect(completion.mock.calls[2][0].tools).toBeUndefined();
+  });
+  it('bounds identical failures even with reordered JSON arguments, but permits a changed call',async()=>{
+    const execute=jest.fn(async(args:Record<string,unknown>):Promise<TalentResult>=>args.path==='ok'?{type:'text',summary:'ok'}:error('missing'));
+    await run([result(call('a','local_workspace',{path:'bad',action:'read'})),result(call('b','local_workspace',{action:'read',path:'bad'})),result(call('c','local_workspace',{path:'bad',action:'read'}),call('d','local_workspace',{path:'ok',action:'read'}))],[talent('local_workspace',execute)]);
+    expect(execute).toHaveBeenCalledTimes(3);
+  });
+  it('does not discard ordinary recovery after a missing file',async()=>{
+    const execute=jest.fn(async(args:Record<string,unknown>):Promise<TalentResult>=>args.action==='read'?error('ENOENT'):{type:'text',summary:'created'});
+    await run([result(call('a','local_workspace',{action:'read'})),result(call('b','local_workspace',{action:'write'}))],[talent('local_workspace',execute)]);
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+});

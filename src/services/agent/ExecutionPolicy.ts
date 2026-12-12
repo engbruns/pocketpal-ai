@@ -1,0 +1,50 @@
+import type {AgentToolCall, AgentToolOutcome} from '../../utils/types';
+
+// Run-local state only. It never grants permissions and never dispatches a tool.
+function fingerprint(call: AgentToolCall): string {
+  let args: unknown;
+  try {args=JSON.parse(call.function.arguments || '{}');}
+  catch {return JSON.stringify([call.function.name,call.function.arguments]);}
+  const normalize=(value: unknown): unknown=>{
+    if(Array.isArray(value))return value.map(normalize);
+    if(value && typeof value==='object')return Object.fromEntries(
+      Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,normalize(v)]));
+    return value;
+  };
+  return JSON.stringify([call.function.name,normalize(args)]);
+}
+
+export class ExecutionPolicy {
+  readonly disabled=new Set<string>();
+  private failed=new Map<string,number>();
+  denied=false;
+
+  before(call: AgentToolCall): string | undefined {
+    if(this.denied)return 'Skipped: user declined a previous operation. No further actions in this task.';
+    if(this.disabled.has(call.function.name))return 'Skipped: this tool is unavailable for the current task.';
+    if((this.failed.get(fingerprint(call))??0)>=2)return 'Skipped: identical call already failed twice. Do not repeat.';
+    return undefined;
+  }
+
+  observe(call: AgentToolCall, outcome: AgentToolOutcome): void {
+    const result=outcome.result;
+    if(result.type!=='error')return;
+    if(result.errorCode==='user_declined'){
+      this.denied=true;
+      return;
+    }
+    const name=call.function.name;
+    if((name==='web_search'||name==='read_url') && /^request failed \((401|403|429)\)$/.test(result.errorMessage)){
+      this.disabled.add(name);
+      return;
+    }
+    const key=fingerprint(call);
+    this.failed.set(key,(this.failed.get(key)??0)+1);
+  }
+}
+
+export function policyOutcome(call: AgentToolCall, message: string): AgentToolOutcome {
+  return {callId:call.id,toolName:call.function.name,
+    result:{type:'error',summary:message,errorMessage:message,errorCode:'policy_blocked'},
+    responseContent:message};
+}

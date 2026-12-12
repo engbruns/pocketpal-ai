@@ -54,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           yarn typecheck
-          yarn jest --runInBand --coverage=false src/services/localAgent/__tests__ src/services/search/providers/__tests__/tavily.test.ts src/services/search/providers/__tests__/cancellation.test.ts src/services/talents/__tests__/ReadUrlEngine.test.ts
+          yarn jest --runInBand --coverage=false src/services/localAgent/__tests__ src/services/search/providers/__tests__/tavily.test.ts src/services/search/providers/__tests__/cancellation.test.ts src/services/talents/__tests__/ReadUrlEngine.test.ts src/services/agent/__tests__/ExecutionPolicy.test.ts
           mkdir -p dist/assets
           yarn react-native bundle --platform android --dev false --entry-file index.js --bundle-output dist/index.android.bundle --assets-dest dist/assets
           export RUNTIME=$(node scripts/local-agent-runtime.mjs)

@@ -111,5 +111,7 @@ export interface AgentRunOptions {
    * `run_started`; it does NOT touch any store. */
   messageId: string;
   maxTurns?: number;
+  /** Local Agent: serialize calls, enforce denials and suppress failed repetitions. */
+  executionPolicy?: {deniedMessage: string};
   signal?: AbortSignal;
 }

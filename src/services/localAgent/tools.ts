@@ -14,9 +14,12 @@ export const isLocalTool = (name: string) => (TOOL_NAMES as readonly string[]).i
 const KEY = 'local_agent_bridge';
 const size = (s: string) => Buffer.byteLength(s, 'utf8');
 const ok = (data: unknown): TalentResult => ({type: 'text', summary: wrapUntrusted(JSON.stringify(data))});
+class UserDeclined extends Error {
+  constructor() {super('User declined or cancelled. Do not retry.');}
+}
 const err = (e: unknown): TalentResult => {
   const message = e instanceof Error ? e.message : String(e);
-  return {type: 'error', summary: message, errorMessage: message};
+  return {type: 'error', summary: message, errorMessage: message, ...(e instanceof UserDeclined ? {errorCode: 'user_declined' as const} : {})};
 };
 function check(signal?: AbortSignal) {
   if (signal?.aborted) throw new Error('Cancelled.');
@@ -36,7 +39,7 @@ export function confirm(title: string, detail: string, signal?: AbortSignal): Pr
       done = true;
       signal?.removeEventListener('abort', cancel);
       if (allow && !signal?.aborted) resolve();
-      else reject(new Error('User declined or cancelled. Do not retry.'));
+      else reject(new UserDeclined());
     };
     const cancel = () => finish(false);
     signal?.addEventListener('abort', cancel, {once: true});
@@ -107,20 +110,14 @@ async function workspace(args: Record<string, unknown>, signal?: AbortSignal) {
     default: throw new Error('Unsupported workspace action.');
   }
 }
-export function reviewWebRequest(handler:TalentEngine, state: {blocked?: string} = {}):TalentEngine {
+export function reviewWebRequest(handler:TalentEngine):TalentEngine {
   return {name:handler.name,toToolDefinition:()=>handler.toToolDefinition(),execute:(args,ctx)=>serial(async()=>{
-    if(state.blocked) return err(new Error(state.blocked));
     const field=handler.name==='web_search'?'query':'url';
     const value=args[field];
     if(typeof value!=='string'||!value.trim()||value.length>2000) throw new Error('Invalid web request.');
     await confirm('Отправить запрос в интернет?',value,ctx?.signal);
     check(ctx?.signal);
-    const result = await handler.execute({[field]:value},ctx);
-    if(handler.name==='web_search' && result.type==='error' && /request failed \((401|403)\)/.test(result.errorMessage)){
-      state.blocked = result.errorMessage + '. Search authorization or access failed. Do not retry during this task; check the search provider settings.';
-      return err(new Error(state.blocked));
-    }
-    return result;
+    return handler.execute({[field]:value},ctx);
   })};
 }
 export class WorkspaceEngine implements TalentEngine {
@@ -140,7 +137,7 @@ const settings: Record<string, string> = {
 export class DeviceEngine implements TalentEngine {
   readonly name = 'local_device';
   toToolDefinition() {
-    return schema(this.name, 'Get actual phone battery, storage, device info or open Android settings.',
+    return schema(this.name, 'Get actual phone battery, storage, device info or open Android settings. Manufacturer and model are device-reported; model may be a hardware code, not a marketing name. android is the Android OS version, not Linux kernel. Do not infer unknown specifications.',
       {action: enumArg(['battery','storage','info','settings']), page: enumArg(Object.keys(settings))});
   }
   execute(args: Record<string, unknown>, ctx?: TalentExecuteContext) {
@@ -167,11 +164,11 @@ export class DeviceEngine implements TalentEngine {
     });
   }
 }
-export const TERMINAL_HELP = 'help | pwd | ls [path] | cat <path> | find <basename> | mkdir <path> | date | uname | id | getprop ro.product.model | getprop ro.build.version.release | getprop ro.product.cpu.abi';
+export const TERMINAL_HELP = 'help | pwd | ls [path] | cat <path> | find <basename> | mkdir <path> | date | uname | uname -r | id | getprop ro.product.model | getprop ro.build.version.release | getprop ro.product.cpu.abi';
 export class TerminalEngine implements TalentEngine {
   readonly name = 'local_terminal';
   toToolDefinition() {
-    return schema(this.name,'Minimal built-in terminal. Fixed commands only, not arbitrary shell. '+TERMINAL_HELP,{command:text},['command']);
+    return schema(this.name,'Minimal built-in terminal. Fixed commands only, not arbitrary shell. Use uname -r for Linux kernel release; getprop ro.build.version.release gives Android OS version only. Use local_workspace for writing files, not shell redirection. '+TERMINAL_HELP,{command:text},['command']);
   }
   execute(args: Record<string, unknown>, ctx?: TalentExecuteContext) {
     return serial(async () => {
@@ -187,9 +184,14 @@ export class TerminalEngine implements TalentEngine {
         return ok(await workspace({action,path:arg,name:arg},ctx?.signal));
       }
       if(!NativeLocalTerminal) throw new Error('Native terminal unavailable.');
-      const result=JSON.parse(await NativeLocalTerminal.execute(command));
+      const result=JSON.parse(await NativeLocalTerminal.execute(command==='uname -r'?'uname':command));
       check(ctx?.signal);
       if(result.exit_code!==0) return {...err('Command failed.'),summary:wrapUntrusted(JSON.stringify(result))};
+      if(command==='uname -r'){
+        const parts=typeof result.output==='string'?result.output.trim().split(/\s+/):[];
+        if(parts[0]!=='Linux'||!parts[2])throw new Error('Linux kernel release unavailable.');
+        return ok({exit_code:0,output:parts[2],kernel_release:parts[2]});
+      }
       return ok(result);
     });
   }
