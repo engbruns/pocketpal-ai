@@ -7,6 +7,7 @@ import NativeLocalTerminal from '../../specs/NativeLocalTerminal';
 import type {TalentEngine, TalentExecuteContext, TalentResult, ToolDefinition} from '../talents/types';
 import {wrapUntrusted} from '../talents/untrustedContent';
 import {workspacePath} from './path';
+import type {ApprovalSession, ApprovalScope} from '../agent/ApprovalSession';
 
 export const ROOT = FS.DocumentDirectoryPath + '/LocalAgent';
 export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 'local_termux'] as const;
@@ -15,11 +16,15 @@ const KEY = 'local_agent_bridge';
 const size = (s: string) => Buffer.byteLength(s, 'utf8');
 const ok = (data: unknown): TalentResult => ({type: 'text', summary: wrapUntrusted(JSON.stringify(data))});
 class UserDeclined extends Error {
-  constructor() {super('User declined or cancelled. Do not retry.');}
+  constructor(readonly code:'user_declined'|'method_declined'='user_declined') {
+    super(code==='method_declined'
+      ? 'User rejected this tool for this task. Use a different permitted tool or report the limitation.'
+      : 'User stopped the task. Do not perform further actions.');
+  }
 }
 const err = (e: unknown): TalentResult => {
   const message = e instanceof Error ? e.message : String(e);
-  return {type: 'error', summary: message, errorMessage: message, ...(e instanceof UserDeclined ? {errorCode: 'user_declined' as const} : {})};
+  return {type: 'error', summary: message, errorMessage: message, ...(e instanceof UserDeclined ? {errorCode: e.code} : {})};
 };
 function check(signal?: AbortSignal) {
   if (signal?.aborted) throw new Error('Cancelled.');
@@ -30,22 +35,42 @@ function serial(fn: () => Promise<TalentResult>): Promise<TalentResult> {
   queue = result;
   return result;
 }
-export function confirm(title: string, detail: string, signal?: AbortSignal): Promise<void> {
+export function confirm(title: string, detail: string, signal?: AbortSignal, approval?:ApprovalSession, scope?:ApprovalScope): Promise<void> {
   check(signal);
+  if(approval && scope && approval.allows(scope))return Promise.resolve();
   return new Promise((resolve, reject) => {
     let done = false;
-    const finish = (allow: boolean) => {
+    const finish = (decision:'allow'|'grant'|'method'|'stop') => {
       if (done) return;
       done = true;
       signal?.removeEventListener('abort', cancel);
-      if (allow && !signal?.aborted) resolve();
-      else reject(new UserDeclined());
+      if (signal?.aborted || decision==='stop') {reject(new UserDeclined());return;}
+      if(decision==='method'){reject(new UserDeclined('method_declined'));return;}
+      if(decision==='grant'){
+        try{if(!approval||!scope)throw new Error('No approval scope');approval.grant(scope);}
+        catch(e){reject(e);return;}
+      }
+      resolve();
     };
-    const cancel = () => finish(false);
+    const cancel = () => finish('stop');
     signal?.addEventListener('abort', cancel, {once: true});
+    const options=()=>{
+      if(done||signal?.aborted){cancel();return;}
+      const grantable=!!approval&&!!scope&&approval.canGrant(scope);
+      Alert.alert('Разрешение агента',
+        grantable
+          ? (scope?.startsWith('web.')?'Разрешение до конца задачи распространяется на все запросы этого типа; их содержимое может передаваться поисковому сервису.':'Разрешение до конца задачи действует только на этот тип операций во внутренней папке агента.')
+          : 'Эта операция требует отдельного подтверждения. Можно отклонить инструмент и продолжить задачу другим способом.',
+        [
+          {text:'Запретить и остановить',style:'cancel',onPress:cancel},
+          {text:'Другой инструмент',onPress:()=>finish('method')},
+          ...(grantable ? [{text:'До конца задачи',onPress:()=>finish('grant')}] : [{text:'Разрешить один раз',onPress:()=>finish('allow')}]),
+        ],{cancelable:true,onDismiss:cancel});
+    };
     Alert.alert(title, detail, [
-      {text: 'Отмена', style: 'cancel', onPress: cancel},
-      {text: 'Разрешить', onPress: () => finish(true)},
+      {text: 'Остановить', style: 'cancel', onPress: cancel},
+      ...(approval ? [{text:'Варианты',onPress:options}] : []),
+      {text: 'Разрешить', onPress: () => finish('allow')},
     ], {cancelable: true, onDismiss: cancel});
   });
 }
@@ -60,7 +85,8 @@ async function read(path: string) {
   if (size(content) > 24000) throw new Error('File too large.');
   return content;
 }
-async function workspace(args: Record<string, unknown>, signal?: AbortSignal) {
+async function workspace(args: Record<string, unknown>, ctx?: TalentExecuteContext) {
+  const signal=ctx?.signal;
   check(signal);
   await FS.mkdir(ROOT);
   if (args.action === 'find') {
@@ -88,7 +114,7 @@ async function workspace(args: Record<string, unknown>, signal?: AbortSignal) {
     }
     case 'read': return {path: rel, content: await read(path)};
     case 'mkdir':
-      await confirm('Создать папку?', rel, signal);
+      await confirm('Создать папку?', rel, signal,ctx?.approval,'workspace.mkdir');
       check(signal);
       await FS.mkdir(path);
       return {created: rel, verified: (await FS.stat(path)).isDirectory()};
@@ -97,7 +123,7 @@ async function workspace(args: Record<string, unknown>, signal?: AbortSignal) {
       if (typeof content !== 'string' || size(content) > 8000) throw new Error('Expected UTF-8 text up to 8 KB.');
       const exists = await FS.exists(path);
       if (exists) await read(path);
-      await confirm(exists ? 'Заменить файл (с резервной копией)?' : 'Записать файл?', rel + '\n\n' + content, signal);
+      await confirm(exists ? 'Заменить файл (с резервной копией)?' : 'Записать файл?', rel + '\n\n' + content, signal,ctx?.approval,exists?'workspace.replace':'workspace.create');
       check(signal);
       await FS.mkdir(path.slice(0, path.lastIndexOf('/')));
       const backup = exists ? rel + '.bak-' + Date.now() + '-' + Math.random().toString(36).slice(2,8) : null;
@@ -115,7 +141,7 @@ export function reviewWebRequest(handler:TalentEngine):TalentEngine {
     const field=handler.name==='web_search'?'query':'url';
     const value=args[field];
     if(typeof value!=='string'||!value.trim()||value.length>2000) throw new Error('Invalid web request.');
-    await confirm('Отправить запрос в интернет?',value,ctx?.signal);
+    await confirm('Отправить запрос в интернет?',value,ctx?.signal,ctx?.approval,handler.name==='web_search'?'web.search':'web.read');
     check(ctx?.signal);
     return handler.execute({[field]:value},ctx);
   })};
@@ -123,11 +149,11 @@ export function reviewWebRequest(handler:TalentEngine):TalentEngine {
 export class WorkspaceEngine implements TalentEngine {
   readonly name = 'local_workspace';
   toToolDefinition() {
-    return schema(this.name, 'List, find, read, write and create folders in private app workspace. Relative paths only. Writes need approval and keep a backup. Find by basename if a file moved.',
+    return schema(this.name, 'List, find, read, write and create folders in private app workspace. Relative paths only. Writes follow user approval policy and keep a backup. Find by basename if a file moved.',
       {action: enumArg(['list','find','read','write','mkdir']), path: text, name: text, content: text});
   }
   execute(args: Record<string, unknown>, ctx?: TalentExecuteContext) {
-    return serial(async () => ok(await workspace(args, ctx?.signal)));
+    return serial(async () => ok(await workspace(args, ctx)));
   }
 }
 const settings: Record<string, string> = {
@@ -154,7 +180,7 @@ export class DeviceEngine implements TalentEngine {
         case 'settings': {
           const page = String(args.page ?? '');
           if (Platform.OS !== 'android' || !Object.prototype.hasOwnProperty.call(settings,page)) throw new Error('Unsupported settings page.');
-          await confirm('Открыть настройки Android?',page,ctx?.signal);
+          await confirm('Открыть настройки Android?',page,ctx?.signal,ctx?.approval,'device.settings');
           check(ctx?.signal);
           await Linking.sendIntent('android.settings.'+settings[page]);
           return ok({intent_dispatched:page});
@@ -181,7 +207,7 @@ export class TerminalEngine implements TalentEngine {
       if(match) {
         const [,cmd,arg]=match;
         const action=({ls:'list',cat:'read',find:'find',mkdir:'mkdir'} as const)[cmd as 'ls'|'cat'|'find'|'mkdir'];
-        return ok(await workspace({action,path:arg,name:arg},ctx?.signal));
+        return ok(await workspace({action,path:arg,name:arg},ctx));
       }
       if(!NativeLocalTerminal) throw new Error('Native terminal unavailable.');
       const result=JSON.parse(await NativeLocalTerminal.execute(command==='uname -r'?'uname':command));
@@ -244,14 +270,14 @@ export class TermuxEngine implements TalentEngine {
         case 'write': {
           const path=workspacePath(args.path),content=args.content;
           if(typeof content!=='string'||size(content)>8000) throw new Error('Text up to 8 KB.');
-          await confirm('Записать файл в Termux?',path+'\n\n'+content,signal);
+          await confirm('Записать файл в Termux?',path+'\n\n'+content,signal,ctx?.approval,'external.write');
           return ok(await bridge({action:'write',path,content},signal));
         }
         case 'run_python': {
           const path=workspacePath(args.path);
           const preview=await bridge({action:'preview_python',path},signal);
           if(typeof preview.content!=='string'||size(preview.content)>8000||typeof preview.sha256!=='string'||!/^[a-f0-9]{64}$/.test(preview.sha256))throw new Error('Invalid preview.');
-          await confirm('Запустить Python в Termux?','Выполняется с разрешениями Termux, без изоляции.\n'+path+'\n\n'+preview.content,signal);
+          await confirm('Запустить Python в Termux?','Выполняется с разрешениями Termux, без изоляции.\n'+path+'\n\n'+preview.content,signal,ctx?.approval,'external.python');
           const result=await bridge({action:'run_python',path,sha256:preview.sha256},signal,40000);
           if(result.exit_code!==0||result.timed_out!==false)return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Python failed or timed out.'};
           return ok(result);

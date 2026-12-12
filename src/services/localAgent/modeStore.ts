@@ -2,11 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {makeAutoObservable,runInAction} from 'mobx';
 import type {Pal} from '../../types/pal';
 import {defaults,clampTurns,type Modes} from './chatModes';
+import {normalizeApprovalMode,type ApprovalMode} from '../agent/ApprovalSession';
 const KEY='LocalAgent.chatModes.v1';
 class ModeStore {
   sessions:Record<string,Modes>={};
   draft:Modes|undefined=undefined;
   maxTurns=8;
+  approvalMode:ApprovalMode='manual';
   ready=false;
   initialized:Promise<void>;
   constructor(){
@@ -23,6 +25,7 @@ class ModeStore {
           }
         }
         this.maxTurns=clampTurns(data.maxTurns);
+        this.approvalMode=normalizeApprovalMode(data.approvalMode);
       });
     }catch{}finally{runInAction(()=>{this.ready=true;});}
   }
@@ -37,6 +40,7 @@ class ModeStore {
   adoptDraft(id:string){if(this.draft){this.sessions[id]={...this.draft};this.draft=undefined;void this.save();}}
   resetDraft(){this.draft=undefined;}
   setMaxTurns(n:number){if(this.ready){this.maxTurns=clampTurns(n);void this.save();}}
-  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns}));}catch(e){console.warn('Agent preferences not persisted',e);}}
+  setApprovalMode(mode:ApprovalMode){if(this.ready){this.approvalMode=mode;void this.save();}}
+  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode}));}catch(e){console.warn('Agent preferences not persisted',e);}}
 }
 export const agentModeStore=new ModeStore();

@@ -1,12 +1,13 @@
 import React,{useEffect,useState} from 'react';
 import {Alert,ScrollView,StyleSheet,View} from 'react-native';
-import {Button,Card,Text,TextInput,List} from 'react-native-paper';
+import {Button,Card,Text,TextInput,List,RadioButton} from 'react-native-paper';
 import {observer} from 'mobx-react';
 import {useTheme} from '../hooks';
 import {modelStore} from '../store';
 import {ROOT,TerminalEngine,TERMINAL_HELP,DeviceEngine,saveBridgeKey,clearBridgeKey,hasBridgeKey} from '../services/localAgent/tools';
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {RUNTIME_VERSION} from '../services/localAgent/chatModes';
+import type {ApprovalMode} from '../services/agent/ApprovalSession';
 export const LocalAgentScreen=observer(()=>{
  const theme=useTheme();
  const [key,setKey]=useState('');
@@ -24,6 +25,15 @@ export const LocalAgentScreen=observer(()=>{
  };
  const save=async()=>{try{await saveBridgeKey(key);setKey('');setConfigured(true);}catch(e){report(e);}};
  const forget=async()=>{try{await clearBridgeKey();setKey('');setConfigured(false);}catch(e){report(e);}};
+ const chooseApproval=(value:string)=>{
+   if(locked||!agentModeStore.ready)return;
+   if(value==='full'){
+     Alert.alert('Расширенный доступ','Агент сможет создавать и заменять файлы во внутренней папке без запросов. Внешние программы и сетевые запросы сохраняют отдельное подтверждение. После перезапуска вернётся ручной режим.',[
+       {text:'Отмена',style:'cancel'},
+       {text:'Включить',onPress:()=>{if(!modelStore.isGenerationBusy)agentModeStore.setApprovalMode('full');}},
+     ]);
+   }else if(value==='manual'||value==='auto')agentModeStore.setApprovalMode(value as ApprovalMode);
+ };
  const section=(title:string)=><Text variant="labelMedium" style={{color:theme.colors.onSurfaceVariant,marginHorizontal:4,marginTop:8}}>{title}</Text>;
  return <ScrollView style={{flex:1,backgroundColor:theme.colors.background}} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
    <View style={styles.heading}>
@@ -36,7 +46,17 @@ export const LocalAgentScreen=observer(()=>{
      <Text variant="titleMedium">Глубина агентного цикла</Text>
      <Text variant="bodySmall">Максимум шагов модели с инструментами за одну задачу. Дополнительный итоговый ответ возможен после достижения лимита.</Text>
      <View style={styles.counter}><Button disabled={locked||!agentModeStore.ready||agentModeStore.maxTurns<=3} onPress={()=>agentModeStore.setMaxTurns(agentModeStore.maxTurns-1)}>−</Button><Text variant="headlineMedium">{agentModeStore.maxTurns}</Text><Button disabled={locked||!agentModeStore.ready||agentModeStore.maxTurns>=20} onPress={()=>agentModeStore.setMaxTurns(agentModeStore.maxTurns+1)}>+</Button></View>
-     <Text variant="bodySmall">Запись файлов, запуск Python и отправка веб-запросов требуют подтверждения.</Text>
+     <Text variant="bodySmall">Запуск Python, внешние действия и отправка данных регулируются отдельными разрешениями.</Text>
+   </Card.Content></Card>
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Разрешения агента</Text>
+     <RadioButton.Group value={agentModeStore.approvalMode} onValueChange={chooseApproval}>
+       <RadioButton.Item label="Ручное подтверждение" value="manual" disabled={locked||!agentModeStore.ready}/>
+       <RadioButton.Item label="Подтверждать за меня" value="auto" disabled={locked||!agentModeStore.ready}/>
+       <RadioButton.Item label="Полный доступ к рабочей папке" value="full" disabled={locked||!agentModeStore.ready}/>
+     </RadioButton.Group>
+     <Text variant="bodySmall">{agentModeStore.approvalMode==='manual'?'Запрос разрешения перед изменениями.':agentModeStore.approvalMode==='auto'?'Новые файлы и папки во внутренней директории — автоматически. Замена файлов требует разрешения.':'Создание и замена файлов во внутренней директории — автоматически, с резервной копией. Режим сбрасывается после перезапуска.'}</Text>
+     <Text variant="bodySmall">Для поиска и чтения страниц можно выдать разрешение до конца задачи. Python и внешние изменения требуют индивидуального подтверждения.</Text>
    </Card.Content></Card>
    {section('ИНСТРУМЕНТЫ')}
    <Card mode="outlined">

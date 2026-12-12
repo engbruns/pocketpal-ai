@@ -295,6 +295,7 @@ export async function* runAgent(
   let messages = initialParams.messages;
   let turn = 0;
   let forceFinal = false;
+  let suppressedRounds = 0;
   // Holds the engine's CompletionResult after each turn finishes.
   // Mutated from inside the streaming-bridge `.then` handler (the
   // `as CompletionResult | null` cast is a TS hint so that the
@@ -573,7 +574,8 @@ export async function* runAgent(
       );
       turn += 1;
 
-      if (policy && (suppressed === calls.length || allowedTalentNames.every(name => policy.disabled.has(name)))) {
+      suppressedRounds = suppressed === calls.length ? suppressedRounds + 1 : 0;
+      if (policy && (suppressedRounds >= 2 || allowedTalentNames.every(name => policy.disabled.has(name)))) {
         forceFinal = true;
         messages = [...(messages ?? []), {
           role: 'user',

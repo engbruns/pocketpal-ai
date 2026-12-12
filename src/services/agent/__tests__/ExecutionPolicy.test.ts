@@ -32,7 +32,14 @@ describe('Local Agent execution policy',()=>{
     const {completion}=await run([result(call('a','read_url',{url:'a'}),call('b','read_url',{url:'b'}),call('c','local_device')),result(call('d','read_url',{url:'c'}))],[talent('read_url',read),talent('local_device',device)]);
     expect(read).toHaveBeenCalledTimes(1);expect(device).toHaveBeenCalledTimes(1);
     expect(completion.mock.calls[1][0].tools).toEqual([expect.objectContaining({function:expect.objectContaining({name:'local_device'})})]);
-    expect(completion.mock.calls[2][0].tools).toBeUndefined();
+    expect(completion.mock.calls[2][0].tools).toEqual([expect.objectContaining({function:expect.objectContaining({name:'local_device'})})]);
+  });
+  it('rejects a method without stopping a permitted alternative, including a sibling call',async()=>{
+    const reject=jest.fn(async():Promise<TalentResult>=>({type:'error',summary:'method declined',errorMessage:'method declined',errorCode:'method_declined'}));
+    const alternative=jest.fn(async():Promise<TalentResult>=>({type:'text',summary:'done'}));
+    const {completion}=await run([result(call('a','local_workspace'),call('b','local_workspace'),call('c','local_terminal'))],[talent('local_workspace',reject),talent('local_terminal',alternative)]);
+    expect(reject).toHaveBeenCalledTimes(1);expect(alternative).toHaveBeenCalledTimes(1);
+    expect(completion.mock.calls[1][0].tools).toEqual([expect.objectContaining({function:expect.objectContaining({name:'local_terminal'})})]);
   });
   it('bounds identical failures even with reordered JSON arguments, but permits a changed call',async()=>{
     const execute=jest.fn(async(args:Record<string,unknown>):Promise<TalentResult>=>args.path==='ok'?{type:'text',summary:'ok'}:error('missing'));

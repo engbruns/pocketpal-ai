@@ -4,6 +4,7 @@ import {AccessibilityInfo} from 'react-native';
 
 import {toJS} from 'mobx';
 import {reviewWebRequest} from '../services/localAgent/tools';
+import {ApprovalSession} from '../services/agent/ApprovalSession';
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {allowedTools,WEB_NAMES} from '../services/localAgent/chatModes';
 import type {JinjaFormattedChatResult} from 'llama.rn';
@@ -907,6 +908,7 @@ export const useChatSession = (
     }
 
     let undone: UndoneSend | undefined;
+    const approval = new ApprovalSession(agentModeStore.approvalMode);
     try {
       const events = runAgent({
         engine,
@@ -917,7 +919,13 @@ export const useChatSession = (
         talentLookup: name => {
           if(!palTalents.includes(name))return undefined;
           const handler=talentRegistry.get(name);
-          return handler&&WEB_NAMES.includes(name)?reviewWebRequest(handler):handler;
+          if(!handler)return undefined;
+          const selected=WEB_NAMES.includes(name)?reviewWebRequest(handler):handler;
+          return localDevRun ? {
+            name:selected.name,
+            toToolDefinition:()=>selected.toToolDefinition(),
+            execute:(args,ctx)=>selected.execute(args,ctx?{...ctx,approval}:ctx),
+          } : selected;
         },
         triggerMarkers,
         messageId: messageInfo.id,

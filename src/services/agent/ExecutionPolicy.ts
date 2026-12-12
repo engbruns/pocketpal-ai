@@ -34,6 +34,10 @@ export class ExecutionPolicy {
       return;
     }
     const name=call.function.name;
+    if(result.errorCode==='method_declined'){
+      this.disabled.add(name);
+      return;
+    }
     if((name==='web_search'||name==='read_url') && /^request failed \((401|403|429)\)$/.test(result.errorMessage)){
       this.disabled.add(name);
       return;
