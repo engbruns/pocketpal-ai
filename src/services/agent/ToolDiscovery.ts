@@ -6,10 +6,10 @@ const tags:Record<string,string>={
   local_workspace:'файл файлы папка папки записать создать прочитать найти текст workspace file folder',
   local_shared_workspace:'saf документы подключенная папка фото фотографии хранилище shared external folder',
   local_device:'аккумулятор батарея заряд память устройство телефон android battery device storage',
-  local_android:'открыть приложение приложения package usb esp32 микроконтроллер контроллер launch apps',
+  local_android:'открыть приложение приложения package usb оборудование периферия контроллер launch apps hardware device',
   local_screen:'экран интерфейс калькулятор нажать кнопка поле прокрутить accessibility screen ui tap calculator',
   local_terminal:'терминал команда ядро linux uname shell terminal',
-  local_termux:'termux python bash скрипт питон программа код execute',
+  local_termux:'termux python bash cli shell скрипт питон программа код компиляция установка пакет обнаружить executable package install command probe execute',
   local_autopie:'autopie сценарий рецепт автоматизация workflow recipe',
   web_search:'интернет поиск найти документация web search online',
   read_url:'интернет страница сайт ссылка url read page',
@@ -18,7 +18,6 @@ const tags:Record<string,string>={
   local_evidence:'проверка доказательства результат хеш verify evidence receipt hash',
   local_consult:'планировщик рецензент субагент консультация planner reviewer consult second opinion',
   local_mcp:'mcp сервер подключаемый внешний инструмент connector server remote tool',
-  local_esp32:'esp32 arduino platformio прошивка микроконтроллер собрать компиляция firmware flash compile',
 };
 const words=(s:string)=>(s.toLowerCase().replace(/ё/g,'е').match(/[\p{L}\p{N}_]+/gu)??[]).filter(w=>w.length>=2);
 const similarity=(a:string,b:string)=>a===b?3:(a.length>=4&&b.length>=4&&a.slice(0,4)===b.slice(0,4)?1:0);
@@ -59,15 +58,18 @@ export class ToolDiscovery implements TalentEngine {
     return visible;
   }
   toToolDefinition():ToolDefinition{
-    return {type:'function',function:{name:this.name,description:'Find permitted tools not currently in your short tool list by name, task or capability. Use before declaring a capability unavailable. Matching schemas appear on the next step; this does not execute them or grant permissions.',parameters:{type:'object',properties:{query:{type:'string',description:'What capability is needed, e.g. Android apps or Termux Python'}},required:['query'],additionalProperties:false}}};
+    return {type:'function',function:{name:this.name,description:'Find permitted tools not currently in your short tool list by name, task or capability. Use before declaring a capability unavailable. Matching schemas appear on the next step; unknown program names may lead to general app/CLI discovery adapters, not proof of installation. This does not execute them or grant permissions.',parameters:{type:'object',properties:{query:{type:'string',description:'What capability is needed, e.g. Android apps or Termux Python'}},required:['query'],additionalProperties:false}}};
   }
   async execute(args:Record<string,unknown>):Promise<TalentResult>{
     if(typeof args.query!=='string'||!args.query.trim()||args.query.length>200){
       const errorMessage='Expected a short capability query';
       return {type:'error',summary:errorMessage,errorMessage};
     }
-    const matches=this.rank(args.query).filter(x=>x.score>0).slice(0,Math.max(1,5-['local_memory','web_search','read_url'].filter(n=>this.active.has(n)).length));
+    const limit=Math.max(1,5-['local_memory','web_search','read_url'].filter(n=>this.active.has(n)).length);
+    const ranked=this.rank(args.query).filter(x=>x.score>0);
+    const fallback=['local_android','local_termux','local_autopie','local_mcp','local_screen'].flatMap(name=>this.catalog.filter(d=>d.function.name===name&&this.active.has(name)).map(d=>({d,score:0})));
+    const matches=(ranked.length?ranked:fallback).slice(0,limit);
     this.selected=matches.map(x=>x.d.function.name);
-    return {type:'text',summary:wrapUntrusted(JSON.stringify({matches:matches.map(x=>({name:x.d.function.name,description:x.d.function.description.slice(0,200)})),note:'Only enabled tools are listed. Schemas appear in the next model step; normal permission checks still apply.'}))};
+    return {type:'text',summary:wrapUntrusted(JSON.stringify({matches:matches.map(x=>({name:x.d.function.name,description:x.d.function.description.slice(0,200)})),note:'Only enabled adapters are listed. Discover actual programs and capabilities through them; a match does not establish installation or compatibility. Schemas appear in the next model step; normal permission checks still apply.'}))};
   }
 }

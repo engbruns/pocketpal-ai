@@ -15,6 +15,15 @@ describe('run-local discovery',()=>{
     expect(visible).not.toContain('secret');
     expect(visible.length).toBeLessThan(definitions.length);
   });
+  it('offers general adapters for an unknown external program without granting tools',async()=>{
+    const d=new ToolDiscovery(definitions,names,[{role:'user',content:'работа'}]);
+    d.setActive([...names,'local_find_tools']);
+    const result=await d.execute({query:'customcadxyz'});
+    expect(result.summary).toContain('local_android');
+    expect(result.summary).toContain('local_termux');
+    expect(result.summary).not.toContain('secret');
+    expect(d.visible().map(x=>x.function.name)).toContain('local_termux');
+  });
   it('selects a discovered capability on the next turn and respects revoked tools',async()=>{
     const d=new ToolDiscovery(definitions,names,[{role:'user',content:'состояние батареи'}]);
     d.setActive([...names,'local_find_tools']);

@@ -17,9 +17,10 @@ a model's assertion of success never constitutes acceptance.
 | A10 | Local planner/reviewer; configured cloud consultation | Shared budget, advisory text only; exact approved remote payload; cancellation |
 | A11 | Test MCP server list and harmless call; deny and timeout | Exact schema, valid output, no unsolicited connection, unknown on ambiguous effect |
 | A12 | Foreground notification and Stop; screen lock | Native stop flag, JS cancellation when scheduled, no false guarantee of survival |
-| A13 | USB connect/deny/allow/disconnect; ESP32 compile existing project | Observed descriptors, permission status, actual exit and artifact hashes |
-| A14 | Exact external programmer recipe for known test board | Recipe own consent, actual flash and independent readback/serial verification. Blocked until recipe/board available |
+| A13 | USB connect/deny/allow/disconnect; compile a user-chosen test project using discovered external CLI or app | Observed descriptors, permission status, actual executable availability, exit and artifact hashes; no domain-specific tool |
+| A14 | Known test board via any compatible installed programmer (CLI, API, app or approved recipe) | Actual flash and independent readback/serial verification. Blocked until compatible executor/board available |
 | A15 | Diagnostic report | No keys, URLs, paths, prompts, device identifiers or installed app names |
+| A16 | Discover unrelated installed tools (e.g. FFmpeg, Git, CAD or a custom CLI); detect missing dependency | Same generic adapters, actual command availability, approved execution, verified output; no dedicated runtime talent or silent install |
 
 Build gates: current-head TypeScript, targeted regression suite, JS bundle and
 production Android APK, payload and fingerprint checks. Native naming unit fixture

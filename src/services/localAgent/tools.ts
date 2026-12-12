@@ -7,6 +7,7 @@ import NativeLocalTerminal from '../../specs/NativeLocalTerminal';
 import type {TalentEngine, TalentExecuteContext, TalentResult, ToolDefinition, EffectEvidence} from '../talents/types';
 import {wrapUntrusted} from '../talents/untrustedContent';
 import {workspacePath} from './path';
+import {commandProbe,commandTimeout} from '../agent/ExternalCommands';
 import type {ApprovalSession, ApprovalScope} from '../agent/ApprovalSession';
 
 export const ROOT = FS.DocumentDirectoryPath + '/LocalAgent';
@@ -404,8 +405,8 @@ async function bridge(payload: Record<string,unknown>, signal?: AbortSignal, tim
 export class TermuxEngine implements TalentEngine {
   readonly name='local_termux';
   toToolDefinition() {
-    return schema(this.name,'Termux external executor. status/list/find/read/write/run_python use the optional legacy bridge. direct_status/direct_python/direct_bash use Android RUN_COMMAND with user permission and explicit source approval. No sandbox or guaranteed cancellation; unknown completion must not be replayed.',
-      {action:enumArg(['status','list','find','read','write','run_python','direct_status','direct_python','direct_bash']),path:text,name:text,content:text});
+    return schema(this.name,'Universal Termux executor. direct_probe checks arbitrary executable names in the actual shell; direct_bash/direct_python run user-approved source, including calling installed CLI programs and their documented options. Optional timeout_seconds 10–600. Use approved installation commands only if needed and supported; no automatic installation. status/list/find/read/write/run_python use the optional legacy bridge. No sandbox or guaranteed cancellation; unknown completion must not be replayed.',
+      {action:enumArg(['status','list','find','read','write','run_python','direct_status','direct_probe','direct_python','direct_bash']),path:text,name:text,content:text,commands:{type:'array',items:{type:'string'},maxItems:20},timeout_seconds:{type:'integer',minimum:10,maximum:600}});
   }
   execute(args: Record<string,unknown>,ctx?:TalentExecuteContext) {
     return serial(async()=>{
@@ -414,16 +415,24 @@ export class TermuxEngine implements TalentEngine {
         case 'direct_status':
           if(!NativeLocalTerminal)throw new Error('Direct Termux adapter unavailable');
           return ok(JSON.parse(await NativeLocalTerminal.termuxStatus()));
+        case 'direct_probe':
         case 'direct_python':
         case 'direct_bash': {
           if(!NativeLocalTerminal)throw new Error('Direct Termux adapter unavailable');
-          if(typeof args.content!=='string'||!args.content.trim()||size(args.content)>8000)throw new Error('Expected script source up to 8 KB');
+          const probing=args.action==='direct_probe';
+          const source=probing?commandProbe(args.commands):args.content;
+          if(typeof source!=='string'||!source.trim()||size(source)>8000)throw new Error('Expected script source up to 8 KB');
           const language=args.action==='direct_python'?'python':'bash';
-          await confirm('Запустить '+language+' в Termux?','Выполняется с разрешениями Termux, без изоляции. Остановка чата может не остановить процесс.\n\n'+args.content,signal,ctx?.approval,'external.command');
+          const timeout=commandTimeout(args.timeout_seconds);
+          await confirm(probing?'Проверить наличие программ в Termux?':'Запустить '+language+' в Termux?','Выполняется с разрешениями Termux, без изоляции. Таймаут ожидания: '+timeout+' сек. Остановка чата может не остановить процесс.\n\n'+source,signal,ctx?.approval,'external.command');
           check(signal);
-          const result=JSON.parse(await externalWait(NativeLocalTerminal.runTermux(language,args.content),signal));
-          check(signal);
-          return externalResult(result);
+          try{
+            const result=JSON.parse(await externalWait(NativeLocalTerminal.runTermuxJob(language,source,timeout),signal));
+            check(signal);
+            return externalResult(result);
+          }catch{
+            return {type:'error',summary:'External execution outcome unknown; inspect before retrying.',errorMessage:'External execution outcome unknown; inspect before retrying.',errorCode:'external_unknown'};
+          }
         }
         case 'status':return ok(await bridge({action:'status'},signal));
         case 'list':return ok(await bridge({action:'list',path:workspacePath(args.path,true)||'.'},signal));

@@ -182,8 +182,8 @@ export const LocalAgentScreen=observer(()=>{
    </Card.Content></Card>
    {section('ВНЕШНИЕ ИСПОЛНИТЕЛИ')}
    <Card mode="outlined"><Card.Content style={styles.gap}>
-     <Text variant="titleMedium">Termux / AutoPie / ESP32</Text>
-     <Text variant="bodySmall">Прямой Termux RUN_COMMAND: установите Termux, разрешите внешние приложения в его настройках и выдайте Android-разрешение. Наличие разрешения ещё не подтверждает работоспособность. AutoPie открывает собственный диалог сценария. ESP32: обнаружение USB, проверка установленного toolchain, Arduino CLI compile и SHA-256 артефактов. Прошивка только через заранее настроенный совместимый рецепт; разрешение USB не передаётся между приложениями.</Text>
+     <Text variant="titleMedium">Внешние программы · Termux / AutoPie</Text>
+     <Text variant="bodySmall">Прямой Termux RUN_COMMAND: установите Termux, разрешите внешние приложения в его настройках и выдайте Android-разрешение. Наличие разрешения ещё не подтверждает работоспособность. AutoPie открывает собственный диалог сценария. Агент может искать произвольные CLI-команды и приложения, выполнять согласованные сценарии и использовать установленные программы. USB-разрешение не передаётся между приложениями. Наличие программы или USB-доступа не гарантирует совместимость.</Text>
      <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(async()=>{if(NativeLocalTerminal)setExternalOutput(await NativeLocalTerminal.termuxStatus());})}>Проверить наличие исполнителей</Button>
      <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(async()=>{if(NativeLocalTerminal)setExternalOutput(await NativeLocalTerminal.requestTermuxPermission());})}>Запросить разрешение Termux</Button>
      {externalOutput?<Text selectable variant="bodySmall">{externalOutput}</Text>:null}

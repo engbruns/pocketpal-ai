@@ -1853,3 +1853,7 @@ IN THE SOFTWARE.
 
 ````
 
+
+## Architectural invariant — universal external execution (user clarification)
+
+Do not create domain-specific runtime talents or embed application substitutes for ESP32, Arduino, STM32, CAD, multimedia, Git or other tasks. Use generic discovery and execution adapters: direct documented API/MCP, Android Intent/launcher, CLI in Termux, user-configured AutoPie recipes, scoped Accessibility, and authorized visual observation when supported. Let the model select and combine these, discover actual installed programs and capabilities, consult documentation or enabled Skills and propose approved installation when necessary. Package visibility, Android sandbox, platform compatibility, OS consent and real output verification remain binding. If a necessary interface or binary is missing, report that dependency; do not pretend desktop applications run natively on Android. Domain procedures belong in optional Skills or examples, not compiled task-specific code. ESP32 is one hardware acceptance scenario alongside unrelated CLI/CAD tasks. Preserve generic USB descriptors/permission and variable-duration execution. No silent installation or permission escalation.
