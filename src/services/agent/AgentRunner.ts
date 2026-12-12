@@ -339,7 +339,7 @@ export async function* runAgent(
         : initialParams.tools;
       let turnParams: ApiCompletionParams = isForcedFinal
         ? {...initialParams, messages, tools: undefined}
-        : policy ? {...initialParams, messages, tools: activeTools?.length ? activeTools : undefined} : {...initialParams, messages};
+        : policy ? {...initialParams, messages, tools: Array.isArray(activeTools) && activeTools.length ? activeTools : undefined} : {...initialParams, messages};
 
       if(memory){
         const compacted=await memory.compact(turnParams,async params=>{
