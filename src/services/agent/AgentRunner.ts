@@ -350,6 +350,7 @@ export async function* runAgent(
         if(signal?.aborted){yield {type:'step_finished',turn,toolCalls:undefined};break;}
         if(compacted){
           messages=compacted;
+          policy?.markCompacted();
           if(isForcedFinal){
             const last=messages[messages.length-1];
             messages=[...messages.slice(0,-1),{...last,content:String(last.content)+'\nNo further tool calls are allowed. Give a final report with verified results and limitations.'}];
@@ -500,8 +501,12 @@ export async function* runAgent(
             suppressed += 1;
             outcome = policyOutcome(call, blocked);
           } else {
-            outcome = await executeOne(call, activeNames, talentLookup, toolController.signal);
-            policy.observe(call, outcome);
+            const replay=policy.replayCompleted(call);
+            if(replay){outcome=replay;}
+            else {
+              outcome = await executeOne(call, activeNames, talentLookup, toolController.signal);
+              policy.observe(call, outcome);
+            }
           }
           outcomes.push(outcome);
           yield {type: 'tool_call_finished', outcome};

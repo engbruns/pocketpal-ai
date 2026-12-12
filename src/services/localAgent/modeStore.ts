@@ -50,6 +50,7 @@ class ModeStore {
   setMemoryEnabled(value:boolean){if(this.ready){this.memoryEnabled=value;void this.save();}}
   setMemoryThreshold(value:number){if(this.ready){this.memoryThreshold=clampThreshold(value);void this.save();}}
   recordMemory(value:MemoryStats&{folder:string;markdown:string}){this.lastMemory=value;}
+  clearMemoryPreview(){this.lastMemory=undefined;}
   async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode,memoryEnabled:this.memoryEnabled,memoryThreshold:this.memoryThreshold}));}catch(e){console.warn('Agent preferences not persisted',e);}}
 }
 export const agentModeStore=new ModeStore();

@@ -35,6 +35,19 @@ interface TalentSurfaceProps {
   step?: AgentStep;
 }
 
+function localError(message:string):string{
+  if(/User stopped the task|User declined or cancelled/.test(message))return 'Пользователь остановил задачу.';
+  if(message.includes('User rejected this tool'))return 'Инструмент отклонён пользователем. Доступны другие разрешённые способы.';
+  if(message.includes('request failed (401)'))return 'Ошибка авторизации (HTTP 401).';
+  if(message.includes('request failed (403)'))return 'Отказ в доступе (HTTP 403).';
+  if(message.includes('request failed (429)'))return 'Достигнут лимит запросов (HTTP 429).';
+  if(message.includes('identical call already failed'))return 'Повторный вызов заблокирован: два одинаковых вызова завершились ошибкой.';
+  if(message.includes('tool is unavailable for the current task'))return 'Инструмент отключён до конца задачи.';
+  if(message.includes('Command not in minimal terminal allowlist'))return 'Команда отсутствует в списке разрешённых команд терминала.';
+  if(message.includes('ENOENT'))return 'Файл или каталог не найден.';
+  if(message.includes('Invalid workspace path'))return 'Недопустимый путь в рабочей директории.';
+  return message;
+}
 const ToolDetails=({args,result}:{args:string;result:string})=>{
   const [open,setOpen]=React.useState(false);
   return <View style={{marginVertical:3}}>
@@ -70,7 +83,7 @@ export const TalentSurface: React.FC<TalentSurfaceProps> = ({step}) => {
         <React.Fragment key={call.id}>
           <ToolErrorBlock
             toolName={name}
-            errorMessage={outcome.result.errorMessage}
+            errorMessage={detail ? localError(outcome.result.errorMessage) : outcome.result.errorMessage}
           />
           {detail}
         </React.Fragment>,

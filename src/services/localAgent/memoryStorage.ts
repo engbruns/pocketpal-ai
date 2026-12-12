@@ -13,3 +13,7 @@ export async function saveMemoryCheckpoint(messageId:string,checkpoint:MemoryChe
   }
   return folder;
 }
+
+export async function clearMemoryArchive():Promise<void>{
+  if(await FS.exists(MEMORY_ROOT))await FS.unlink(MEMORY_ROOT);
+}

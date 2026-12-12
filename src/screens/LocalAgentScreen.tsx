@@ -8,6 +8,7 @@ import {ROOT,TerminalEngine,TERMINAL_HELP,DeviceEngine,saveBridgeKey,clearBridge
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {RUNTIME_VERSION} from '../services/localAgent/chatModes';
 import type {ApprovalMode} from '../services/agent/ApprovalSession';
+import {clearMemoryArchive} from '../services/localAgent/memoryStorage';
 export const LocalAgentScreen=observer(()=>{
  const theme=useTheme();
  const [key,setKey]=useState('');
@@ -34,6 +35,10 @@ export const LocalAgentScreen=observer(()=>{
      ]);
    }else if(value==='manual'||value==='auto')agentModeStore.setApprovalMode(value as ApprovalMode);
  };
+ const forgetMemory=()=>Alert.alert('Очистить архив памяти?','Будут удалены только сохранённые снимки AgentMemory. История чатов и рабочие файлы сохранятся.',[
+   {text:'Отмена',style:'cancel'},
+   {text:'Удалить архив',style:'destructive',onPress:()=>{if(modelStore.isGenerationBusy)return;setBusy(true);void clearMemoryArchive().then(()=>agentModeStore.clearMemoryPreview()).catch(report).finally(()=>setBusy(false));}}
+ ]);
  const section=(title:string)=><Text variant="labelMedium" style={{color:theme.colors.onSurfaceVariant,marginHorizontal:4,marginTop:8}}>{title}</Text>;
  return <ScrollView style={{flex:1,backgroundColor:theme.colors.background}} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
    <View style={styles.heading}>
@@ -64,6 +69,7 @@ export const LocalAgentScreen=observer(()=>{
      <Text variant="bodySmall">Сохраняет исходную задачу и полный архив, затем освобождает контекст локальной текстовой модели. Архив остаётся внутри приложения.</Text>
      <View style={styles.counter}><Button disabled={locked||!agentModeStore.ready||!agentModeStore.memoryEnabled||agentModeStore.memoryThreshold<=60} onPress={()=>agentModeStore.setMemoryThreshold(agentModeStore.memoryThreshold-5)}>−</Button><Text variant="headlineSmall">{agentModeStore.memoryThreshold}%</Text><Button disabled={locked||!agentModeStore.ready||!agentModeStore.memoryEnabled||agentModeStore.memoryThreshold>=85} onPress={()=>agentModeStore.setMemoryThreshold(agentModeStore.memoryThreshold+5)}>+</Button></View>
      <Text variant="bodySmall">Порог запуска; резерв для следующего ответа может снизить фактический порог.</Text>
+     <Button disabled={locked} onPress={forgetMemory}>Очистить архив памяти</Button>
      {agentModeStore.lastMemory?<List.Accordion title="Последнее сжатие" description={agentModeStore.lastMemory.before+' → '+agentModeStore.lastMemory.after+' токенов'}><View style={styles.detail}><Text selectable variant="bodySmall">{agentModeStore.lastMemory.folder}</Text><Text selectable variant="bodySmall">{agentModeStore.lastMemory.markdown}</Text></View></List.Accordion>:<Text variant="bodySmall">Сжатий в этом запуске приложения пока нет.</Text>}
    </Card.Content></Card>
    {section('ИНСТРУМЕНТЫ')}

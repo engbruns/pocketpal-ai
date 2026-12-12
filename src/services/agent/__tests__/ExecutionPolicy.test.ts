@@ -1,4 +1,5 @@
 import {runAgent} from '../AgentRunner';
+import {ExecutionPolicy} from '../ExecutionPolicy';
 import type {AgentEvent} from '../AgentRunner.types';
 import type {CompletionEngine, CompletionResult, ApiCompletionParams} from '../../../utils/completionTypes';
 import type {TalentEngine, TalentResult} from '../../talents/types';
@@ -45,6 +46,17 @@ describe('Local Agent execution policy',()=>{
     const execute=jest.fn(async(args:Record<string,unknown>):Promise<TalentResult>=>args.path==='ok'?{type:'text',summary:'ok'}:error('missing'));
     await run([result(call('a','local_workspace',{path:'bad',action:'read'})),result(call('b','local_workspace',{action:'read',path:'bad'})),result(call('c','local_workspace',{path:'bad',action:'read'}),call('d','local_workspace',{path:'ok',action:'read'}))],[talent('local_workspace',execute)]);
     expect(execute).toHaveBeenCalledTimes(3);
+  });
+  it('replays an identical completed private write only after compaction, without repeating the side effect',()=>{
+    const policy=new ExecutionPolicy();
+    const write=call('a','local_workspace',{action:'write',path:'x',content:'one'});
+    policy.observe(write,{callId:'a',toolName:'local_workspace',result:{type:'text',summary:'verified'},responseContent:'verified'});
+    expect(policy.replayCompleted(write)).toBeUndefined();
+    policy.markCompacted();
+    expect(policy.replayCompleted({...write,id:'b'})?.callId).toBe('b');
+    expect(policy.replayCompleted(call('c','local_workspace',{action:'write',path:'x',content:'two'}))).toBeUndefined();
+    policy.observe(call('d','local_workspace',{action:'write',path:'x',content:'two'}),{callId:'d',toolName:'local_workspace',result:{type:'text',summary:'verified two'},responseContent:'verified two'});
+    expect(policy.replayCompleted(write)).toBeUndefined();
   });
   it('does not discard ordinary recovery after a missing file',async()=>{
     const execute=jest.fn(async(args:Record<string,unknown>):Promise<TalentResult>=>args.action==='read'?error('ENOENT'):{type:'text',summary:'created'});

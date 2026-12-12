@@ -14,9 +14,29 @@ function fingerprint(call: AgentToolCall): string {
   return JSON.stringify([call.function.name,normalize(args)]);
 }
 
+function privateWriteTarget(call:AgentToolCall):string|undefined {
+  if(call.function.name!=='local_workspace')return undefined;
+  try{
+    const args=JSON.parse(call.function.arguments||'{}');
+    if((args.action==='write'||args.action==='mkdir')&&typeof args.path==='string')return args.path;
+  }catch{}
+  return undefined;
+}
+
 export class ExecutionPolicy {
   readonly disabled=new Set<string>();
   private failed=new Map<string,number>();
+  private completed=new Map<string,{key:string;outcome:AgentToolOutcome}>();
+  private compacted=false;
+  markCompacted(){this.compacted=true;}
+  replayCompleted(call:AgentToolCall):AgentToolOutcome|undefined{
+    if(!this.compacted||this.before(call))return undefined;
+    const target=privateWriteTarget(call);
+    const cached=target===undefined?undefined:this.completed.get(target);
+    if(!cached||cached.key!==fingerprint(call))return undefined;
+    const responseContent='Previously completed in this task; not executed again. Verify current state with a read if needed.\n'+cached.outcome.responseContent;
+    return {...cached.outcome,callId:call.id,result:{type:'text',summary:responseContent},responseContent};
+  }
   denied=false;
 
   before(call: AgentToolCall): string | undefined {
@@ -28,6 +48,11 @@ export class ExecutionPolicy {
 
   observe(call: AgentToolCall, outcome: AgentToolOutcome): void {
     const result=outcome.result;
+    const target=privateWriteTarget(call);
+    if(target!==undefined){
+      if(result.type==='text')this.completed.set(target,{key:fingerprint(call),outcome});
+      else this.completed.delete(target); // failed writes may have changed state
+    }
     if(result.type!=='error')return;
     if(result.errorCode==='user_declined'){
       this.denied=true;

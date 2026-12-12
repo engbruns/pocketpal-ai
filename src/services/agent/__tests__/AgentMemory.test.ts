@@ -26,5 +26,16 @@ describe('AgentMemory',()=>{
     const m=new AgentMemory(initial,{contextLength:2048,threshold:75,measure,save:async()=>{throw new Error('disk full');}});
     await expect(m.compact({messages:initial},summary)).rejects.toThrow('disk full');expect(m.lastStats).toBeUndefined();
   });
+  it('does not compact a fresh single-message task just because the schema is large',async()=>{
+    const save=jest.fn(async()=>{});
+    const messages=[{role:'system' as const,content:'instructions'},{role:'user' as const,content:task}];
+    const m=new AgentMemory(messages,{contextLength:2048,threshold:75,measure:async()=>1800,save});
+    expect(await m.compact({messages},summary)).toBeUndefined();expect(save).not.toHaveBeenCalled();
+  });
+  it('falls back to the original prompt when native measurement is unavailable',async()=>{
+    const save=jest.fn(async()=>{});
+    const m=new AgentMemory(initial,{contextLength:2048,threshold:75,measure:async()=>{throw new Error('tokenizer unavailable');},save});
+    expect(await m.compact({messages:initial},summary)).toBeUndefined();expect(save).not.toHaveBeenCalled();
+  });
   it('clamps the trigger threshold',()=>{expect(clampThreshold(90)).toBe(85);expect(clampThreshold(2)).toBe(60);expect(clampThreshold(undefined)).toBe(75);});
 });
