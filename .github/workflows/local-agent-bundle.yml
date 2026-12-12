@@ -54,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           yarn typecheck
-          yarn jest --runInBand --coverage=false src/services/localAgent/__tests__ src/services/search/providers/__tests__/tavily.test.ts src/services/search/providers/__tests__/cancellation.test.ts src/services/talents/__tests__/ReadUrlEngine.test.ts src/services/agent/__tests__/ExecutionPolicy.test.ts
+          yarn jest --runInBand --coverage=false src/services/localAgent/__tests__ src/services/search/providers/__tests__/tavily.test.ts src/services/search/providers/__tests__/cancellation.test.ts src/services/talents/__tests__/ReadUrlEngine.test.ts src/services/agent/__tests__/ExecutionPolicy.test.ts src/services/agent/__tests__/AgentRunner.test.ts
           mkdir -p dist/assets
           yarn react-native bundle --platform android --dev false --entry-file index.js --bundle-output dist/index.android.bundle --assets-dest dist/assets
           export RUNTIME=$(node scripts/local-agent-runtime.mjs)
@@ -71,7 +71,7 @@ jobs:
             dist/SHA256SUMS.txt
   publish:
     needs: bundle
-    if: github.repository == 'engbruns/pocketpal-ai' && github.event_name == 'push'
+    if: github.repository == 'engbruns/pocketpal-ai' && github.ref == 'refs/heads/local-agent' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: write
     runs-on: ubuntu-latest
