@@ -2,7 +2,7 @@ import type {AgentToolCall,AgentToolOutcome} from '../../utils/types';
 import type {TalentEngine,TalentResult,ToolDefinition,EffectEvidence} from '../talents/types';
 import {wrapUntrusted} from '../talents/untrustedContent';
 
-type Receipt=EffectEvidence & {callId:string;tool:string;time:number;state:'verified'|'observed'|'unknown'|'stale'};
+type Receipt=Omit<EffectEvidence,'state'> & {callId:string;tool:string;time:number;state:'verified'|'observed'|'unknown'|'stale'};
 /** Evidence is provided by an executor, never parsed from free-form model text
  * or stdout. It proves a scoped observation, not the user's entire task. */
 export class EffectLedger implements TalentEngine {

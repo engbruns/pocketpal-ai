@@ -276,6 +276,7 @@ export async function* runAgent(
     toolDiscovery,
     skills,
     evidence,
+    roles,
     onHook,
     memory,
   } = options;
@@ -330,7 +331,8 @@ export async function* runAgent(
   const callIdSeed = Date.now();
 
   try {
-    while (turn < maxTurns || forceFinal) {
+    while (turn+(roles?.used??0) < maxTurns || forceFinal) {
+      roles?.setRemaining(maxTurns-turn-(roles?.used??0)-1);
       const isForcedFinal = forceFinal;
 
       yield {type: 'step_started', turn, isFollowUp: turn > 0};
@@ -676,7 +678,7 @@ export async function* runAgent(
           role: 'user',
           content: '(Execution policy stopped unavailable or repeated failing tools. Give a final report using only verified results. State which actions failed or were not performed; do not guess missing facts or claim completion.)',
         } as unknown as NonNullable<ApiCompletionParams['messages']>[number]];
-      } else if (turn >= maxTurns) {
+      } else if (turn+(roles?.used??0) >= maxTurns) {
         // Cap reached mid tool-request: run one closing no-tools completion so
         // the run never ends on an unanswered tool request.
         forceFinal = true;
@@ -698,7 +700,7 @@ export async function* runAgent(
       // final step list. `hitMaxTurns` and `finalResult` are the
       // useful fields.
       steps: [],
-      hitMaxTurns: turn >= maxTurns,
+      hitMaxTurns: turn+(roles?.used??0) >= maxTurns,
       finalResult:
         lastResult ??
         ({

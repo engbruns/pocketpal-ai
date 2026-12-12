@@ -11,6 +11,8 @@ class ModeStore {
   maxTurns=8;
   approvalMode:ApprovalMode='manual';
   memoryEnabled=true;
+  consultMode:'off'|'local'|'remote'='off';
+  consultModel='';
   memoryThreshold=75;
   lastMemory:(MemoryStats&{folder:string;markdown:string})|undefined=undefined;
   ready=false;
@@ -31,6 +33,8 @@ class ModeStore {
         this.maxTurns=clampTurns(data.maxTurns);
         this.approvalMode=normalizeApprovalMode(data.approvalMode);
         this.memoryEnabled=data.memoryEnabled!==false;
+        this.consultMode=data.consultMode==='local'||data.consultMode==='remote'?data.consultMode:'off';
+        this.consultModel=typeof data.consultModel==='string'?data.consultModel:'';
         this.memoryThreshold=clampThreshold(data.memoryThreshold);
       });
     }catch{}finally{runInAction(()=>{this.ready=true;});}
@@ -47,10 +51,11 @@ class ModeStore {
   resetDraft(){this.draft=undefined;}
   setMaxTurns(n:number){if(this.ready){this.maxTurns=clampTurns(n);void this.save();}}
   setApprovalMode(mode:ApprovalMode){if(this.ready){this.approvalMode=mode;void this.save();}}
+  setConsult(mode:'off'|'local'|'remote',model=''){if(this.ready){this.consultMode=mode;this.consultModel=model;void this.save();}}
   setMemoryEnabled(value:boolean){if(this.ready){this.memoryEnabled=value;void this.save();}}
   setMemoryThreshold(value:number){if(this.ready){this.memoryThreshold=clampThreshold(value);void this.save();}}
   recordMemory(value:MemoryStats&{folder:string;markdown:string}){this.lastMemory=value;}
   clearMemoryPreview(){this.lastMemory=undefined;}
-  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode,memoryEnabled:this.memoryEnabled,memoryThreshold:this.memoryThreshold}));}catch(e){console.warn('Agent preferences not persisted',e);}}
+  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode,memoryEnabled:this.memoryEnabled,memoryThreshold:this.memoryThreshold,consultMode:this.consultMode,consultModel:this.consultModel}));}catch(e){console.warn('Agent preferences not persisted',e);}}
 }
 export const agentModeStore=new ModeStore();

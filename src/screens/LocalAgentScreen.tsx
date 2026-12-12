@@ -4,6 +4,7 @@ import {Button,Card,Text,TextInput,List,RadioButton,Switch} from 'react-native-p
 import {observer} from 'mobx-react';
 import {useTheme} from '../hooks';
 import {modelStore} from '../store';
+import {serverStore} from '../store/ServerStore';
 import {ROOT,TerminalEngine,TERMINAL_HELP,DeviceEngine,saveBridgeKey,clearBridgeKey,hasBridgeKey} from '../services/localAgent/tools';
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {RUNTIME_VERSION} from '../services/localAgent/chatModes';
@@ -89,6 +90,17 @@ export const LocalAgentScreen=observer(()=>{
      <Text variant="bodySmall">Порог запуска; резерв для следующего ответа может снизить фактический порог.</Text>
      <Button disabled={locked} onPress={forgetMemory}>Очистить архив памяти</Button>
      {agentModeStore.lastMemory?<List.Accordion title="Последнее сжатие" description={agentModeStore.lastMemory.before+' → '+agentModeStore.lastMemory.after+' токенов'}><View style={styles.detail}><Text selectable variant="bodySmall">{agentModeStore.lastMemory.folder}</Text><Text selectable variant="bodySmall">{agentModeStore.lastMemory.markdown}</Text></View></List.Accordion>:<Text variant="bodySmall">Сжатий в этом запуске приложения пока нет.</Text>}
+   </Card.Content></Card>
+   {section('РОЛИ И МОДЕЛИ')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Планировщик и рецензент</Text>
+     <Text variant="bodySmall">Последовательные текстовые консультации, до двух за задачу в общем бюджете. Основной агент выбирает, нужна ли помощь. Консультант не исполняет инструменты. Облачный вызов требует отдельного согласия и показывает отправляемые данные; автоматического перехода в облако нет.</Text>
+     <RadioButton.Group value={agentModeStore.consultMode==='remote'?'remote:'+agentModeStore.consultModel:agentModeStore.consultMode} onValueChange={value=>{if(locked||!agentModeStore.ready)return;if(value==='off'||value==='local')agentModeStore.setConsult(value);else if(value.startsWith('remote:'))agentModeStore.setConsult('remote',value.slice(7));}}>
+       <RadioButton.Item label="Не использовать" value="off" disabled={locked}/>
+       <RadioButton.Item label="Текущая локальная модель" value="local" disabled={locked}/>
+       {serverStore.userSelectedModels.map(m=>{const key=m.serverId+'/'+m.remoteModelId;const server=serverStore.servers.find(s=>s.id===m.serverId);return server?<RadioButton.Item key={key} label={server.name+' / '+m.remoteModelId} value={'remote:'+key} disabled={locked}/>:null;})}
+     </RadioButton.Group>
+     <Text variant="bodySmall">Дополнительные серверы и API-ключи настраиваются в существующем меню моделей PocketPal.</Text>
    </Card.Content></Card>
    {section('SKILLS И HOOKS')}
    <Card mode="outlined"><Card.Content style={styles.gap}>

@@ -3,7 +3,7 @@ import NativeDevCenter from '../specs/NativeDevCenter';
 import {AccessibilityInfo} from 'react-native';
 
 import {toJS} from 'mobx';
-import {reviewWebRequest} from '../services/localAgent/tools';
+import {reviewWebRequest,confirm} from '../services/localAgent/tools';
 import {ApprovalSession} from '../services/agent/ApprovalSession';
 import {AgentMemory} from '../services/agent/AgentMemory';
 import {saveMemoryCheckpoint} from '../services/localAgent/memoryStorage';
@@ -12,6 +12,8 @@ import NativeLocalTerminal from '../specs/NativeLocalTerminal';
 import {listSkills} from '../services/localAgent/skillStorage';
 import {SkillSession} from '../services/agent/Skills';
 import {EffectLedger} from '../services/agent/EffectLedger';
+import {RoleSession} from '../services/agent/RoleSession';
+import {configuredConsultProvider} from '../services/localAgent/roleProvider';
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {allowedTools,WEB_NAMES} from '../services/localAgent/chatModes';
 import type {JinjaFormattedChatResult} from 'llama.rn';
@@ -903,6 +905,9 @@ export const useChatSession = (
     }
     const evidence=modes.agent&&local?new EffectLedger():undefined;
     if(evidence){palTalents.push(evidence.name);cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),evidence.toToolDefinition()];}
+    const consultProvider=modes.agent&&local?(agentModeStore.consultMode==='local'?{name:'active local model',remote:false,getEngine:async()=>engine}:agentModeStore.consultMode==='remote'?configuredConsultProvider(agentModeStore.consultModel):undefined):undefined;
+    const roles=consultProvider?new RoleSession(consultProvider,cleanCompletionParams,(detail,ctx)=>confirm('Передать данные дополнительной модели?',detail,ctx?.signal,ctx?.approval,'external.consult')):undefined;
+    if(roles){palTalents.push(roles.name);cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),roles.toToolDefinition()];}
     const skills=modes.agent&&local?new SkillSession(await listSkills().catch(e=>{console.warn('Skill catalogue unavailable',e);return [];}),new Set(palTalents)):undefined;
     if(skills?.available){
       palTalents.push(skills.name);
@@ -959,12 +964,13 @@ export const useChatSession = (
         toolDiscovery: modes.agent && local,
         skills: skills?.available?skills:undefined,
         evidence,
+        roles,
         onHook: (event,count)=>NativeDevCenter?.record('hook='+event+' notes='+count),
         memory,
         executionPolicy: localDevRun ? {deniedMessage: uiStore.language === 'ru' ? 'Операция отменена по вашему отказу. Дальнейшие действия по этой задаче остановлены. Ранее выполненные операции не отменены.' : 'Operation declined. No further actions will be performed for this task. Earlier completed operations were not undone.', unknownMessage: uiStore.language === 'ru' ? 'Результат внешней операции неизвестен. Агент остановил дальнейшие действия. Проверьте состояние внешней программы перед повторным запуском.' : 'External operation outcome is unknown. Further actions stopped; verify the external program before retrying.'} : undefined,
         talentLookup: name => {
           if(!palTalents.includes(name))return undefined;
-          const handler=name===memory?.name?memory:name===skills?.name?skills:name===evidence?.name?evidence:talentRegistry.get(name);
+          const handler=name===memory?.name?memory:name===skills?.name?skills:name===evidence?.name?evidence:name===roles?.name?roles:talentRegistry.get(name);
           if(!handler)return undefined;
           const selected=WEB_NAMES.includes(name)?reviewWebRequest(handler):handler;
           return localDevRun ? {

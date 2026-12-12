@@ -117,6 +117,7 @@ export interface AgentRunOptions {
   toolDiscovery?: boolean;
   skills?: import('./Skills').SkillSession;
   evidence?: import('./EffectLedger').EffectLedger;
+  roles?: import('./RoleSession').RoleSession;
   onHook?: (event:import('./Skills').HookEvent,count:number)=>void;
   /** Explicit web-only search preflight; never enables a disabled tool. */
   searchGuard?: boolean;
