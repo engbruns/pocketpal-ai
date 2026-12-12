@@ -1,0 +1,17 @@
+# Registration for manual dispatch of the fork's development workflow.
+# Select local-agent in the Run workflow branch dropdown.
+# This default-branch stub intentionally cannot build or publish anything.
+name: Local Agent JS update
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  select-development-branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Select local-agent instead of main
+        run: |
+          echo "::error::Choose the local-agent branch in Run workflow. The upstream main branch is not a Local Agent build."
+          exit 1
