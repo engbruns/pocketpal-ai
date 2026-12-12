@@ -942,6 +942,7 @@ export const useChatSession = (
         initialParams: cleanCompletionParams as ApiCompletionParams,
         allowedTalentNames: palTalents,
         maxTurns,
+        searchGuard: modes.web && !modes.agent,
         memory,
         executionPolicy: localDevRun ? {deniedMessage: uiStore.language === 'ru' ? 'Операция отменена по вашему отказу. Дальнейшие действия по этой задаче остановлены. Ранее выполненные операции не отменены.' : 'Operation declined. No further actions will be performed for this task. Earlier completed operations were not undone.'} : undefined,
         talentLookup: name => {

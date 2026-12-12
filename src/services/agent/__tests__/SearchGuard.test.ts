@@ -1,0 +1,48 @@
+import {SearchGuard} from '../SearchGuard';
+import type {ApiCompletionParams} from '../../../utils/completionTypes';
+import type {AgentToolOutcome} from '../../../utils/types';
+
+const messages=(...texts:string[])=>texts.map(content=>({role:'user',content})) as NonNullable<ApiCompletionParams['messages']>;
+const hit=(title:string,snippet=''):AgentToolOutcome=>({
+  callId:'q',toolName:'web_search',responseContent:'fixture',
+  result:{type:'search',query:'fixture',summary:'fixture',results:[{title,snippet,url:'https://example.org'}]},
+});
+
+describe('SearchGuard explicit web requests',()=>{
+  it('keeps the original scientific term and surname',()=>{
+    const guard=SearchGuard.from(messages('Найди в интернете кто такой Захаров в мирмекологии'))!;
+    expect(guard.nextQuery()).toBe('Захаров мирмекологии');
+    guard.observe(hit('А.А. Захаров — эпидемиолог','Микробиология'));
+    expect(guard.unresolved).toBe(true);
+    expect(guard.nextQuery()).toBe('"Захаров" мирмекологии');
+    guard.observe(hit('Анатолий Захаров — мирмеколог','Муравьи'));
+    expect(guard.unresolved).toBe(false);
+    expect(guard.nextQuery()).toBeUndefined();
+  });
+  it('keeps the correction and uses the prior user subject, not assistant text',()=>{
+    const guard=SearchGuard.from(messages('Найди в интернете кто такой Захаров в мирмекологии','Не микробиологии а мирмекологии наука о муравьях'))!;
+    expect(guard.nextQuery()).toContain('Захаров');
+    expect(guard.nextQuery()).toContain('мирмекологии');
+    expect(guard.nextQuery()).not.toContain('микробиологии');
+  });
+  it('uses the book clue from a new search request',()=>{
+    const guard=SearchGuard.from(messages('Найди в интернете кто такой Захаров в мирмекологии','Это не он, посмотри в интернете ещё раз. Подсказка: он является автором муравей семья колония'))!;
+    expect(guard.nextQuery()).toContain('муравей семья колония');
+    expect(guard.nextQuery()).toContain('Захаров');
+    guard.observe(hit('Захаров А.А. Муравей, семья, колония'));
+    expect(guard.unresolved).toBe(false);
+  });
+  it('bounds unsuccessful search and does not claim nonexistence',()=>{
+    const guard=SearchGuard.from(messages('Найди в интернете Захаров мирмеколог'))!;
+    guard.observe(hit('Other result'));
+    guard.observe(hit('Still unrelated'));
+    expect(guard.nextQuery()).toBeUndefined();
+    expect(guard.unresolved).toBe(true);
+    expect(guard.limitation()).toContain('не означает');
+  });
+  it('does not turn ordinary questions, URLs or mixed device tasks into search calls',()=>{
+    expect(SearchGuard.from(messages('Кто такой Захаров?'))).toBeUndefined();
+    expect(SearchGuard.from(messages('Найди в интернете https://example.org'))).toBeUndefined();
+    expect(SearchGuard.from(messages('Найди в интернете документацию и создай файл'))).toBeUndefined();
+  });
+});

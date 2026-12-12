@@ -159,7 +159,10 @@ export class WebSearchEngine implements TalentEngine {
       `Today's date is ${today}. You can search the web with web_search${readUrl}. ` +
       `For time-sensitive or factual questions, search first; usually one or two searches suffice — ` +
       `you have a budget of ${budget} tool calls. Answer using the facts in the results and cite ` +
-      'source URLs. If the results do not contain the answer, say so rather than guessing.'
+      'source URLs. Preserve exact rare terms, names and quoted titles from the user; never silently replace them with a different subject. ' +
+      'When corrected, prioritize the latest user wording over older assistant claims and search again if needed. ' +
+      'Answer in the language of the latest user message unless another language was requested. ' +
+      'An empty or irrelevant search is not proof that a person, work or fact does not exist. State what could not be verified rather than guessing.'
     );
   }
 

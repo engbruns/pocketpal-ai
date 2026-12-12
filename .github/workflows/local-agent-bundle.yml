@@ -53,7 +53,7 @@ jobs:
       - name: TypeScript validation
         run: yarn typecheck
       - name: Regression tests
-        run: yarn jest --runInBand --coverage=false src/services/localAgent/__tests__ src/services/search/providers/__tests__/tavily.test.ts src/services/search/providers/__tests__/cancellation.test.ts src/services/talents/__tests__/ReadUrlEngine.test.ts src/services/agent/__tests__/ExecutionPolicy.test.ts src/services/agent/__tests__/AgentRunner.test.ts src/services/agent/__tests__/ApprovalSession.test.ts src/services/agent/__tests__/AgentMemory.test.ts
+        run: yarn jest --runInBand --coverage=false src/services/localAgent/__tests__ src/services/search/providers/__tests__/tavily.test.ts src/services/search/providers/__tests__/cancellation.test.ts src/services/talents/__tests__/ReadUrlEngine.test.ts src/services/agent/__tests__/ExecutionPolicy.test.ts src/services/agent/__tests__/AgentRunner.test.ts src/services/agent/__tests__/ApprovalSession.test.ts src/services/agent/__tests__/AgentMemory.test.ts src/services/agent/__tests__/SearchGuard.test.ts
       - name: Create JS bundle
         run: |
           set -euo pipefail

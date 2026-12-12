@@ -2640,3 +2640,36 @@ describe('runAgent', () => {
     });
   });
 });
+
+
+describe('explicit web-only search guard', () => {
+  const request = {messages:[{role:'user',content:'Найди в интернете кто такой Захаров в мирмекологии'}]} as ApiCompletionParams;
+  it('executes a faithful query before calling the model and retries an irrelevant hit', async () => {
+    const engine = makeScriptedEngine({scripts:[{tokens:[{content:'Анатолий Захаров'}],result:{text:'Анатолий Захаров',content:'Анатолий Захаров'}}]});
+    const seen:string[]=[];
+    const search=makeTalent('web_search',args=>{
+      seen.push(args.query);
+      return {type:'search',query:args.query,summary:'fixture',results:[{title:seen.length===1?'Захаров микробиолог':'Захаров мирмеколог',snippet:'',url:'https://example.org'}]};
+    });
+    const events=await collect(runAgent({engine,initialParams:request,allowedTalentNames:['web_search'],talentLookup:()=>search,triggerMarkers:[],messageId:'guard',executionPolicy:{deniedMessage:'denied'},searchGuard:true,maxTurns:4}));
+    expect(seen).toEqual(['Захаров мирмекологии','"Захаров" мирмекологии']);
+    expect(engine.completion).toHaveBeenCalledTimes(1);
+    expect(events.filter(e=>e.type==='tool_call_finished')).toHaveLength(2);
+  });
+  it('stops without generating a false answer when both fresh searches are irrelevant', async () => {
+    const engine=makeScriptedEngine({scripts:[]});
+    const search=makeTalent('web_search',args=>({type:'search',query:args.query,summary:'fixture',results:[{title:'Микробиология',snippet:'',url:'https://example.org'}]}));
+    const events=await collect(runAgent({engine,initialParams:request,allowedTalentNames:['web_search'],talentLookup:()=>search,triggerMarkers:[],messageId:'guard',executionPolicy:{deniedMessage:'denied'},searchGuard:true,maxTurns:4}));
+    expect(engine.completion).not.toHaveBeenCalled();
+    const final=events.find(e=>e.type==='run_finished');
+    expect(final?.type==='run_finished' && final.result.finalResult.content).toContain('не означает');
+  });
+  it('does not retry after a user refusal', async () => {
+    const engine=makeScriptedEngine({scripts:[]});
+    const execute=jest.fn(()=>({type:'error' as const,summary:'denied',errorMessage:'denied',errorCode:'user_declined' as const}));
+    const search=makeTalent('web_search',execute);
+    await collect(runAgent({engine,initialParams:request,allowedTalentNames:['web_search'],talentLookup:()=>search,triggerMarkers:[],messageId:'guard',executionPolicy:{deniedMessage:'denied'},searchGuard:true,maxTurns:4}));
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(engine.completion).not.toHaveBeenCalled();
+  });
+});

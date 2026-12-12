@@ -15,6 +15,7 @@ import type {
 } from './AgentRunner.types';
 import type {TalentResult, ToolDefinition} from '../talents/types';
 import {ExecutionPolicy, policyOutcome} from './ExecutionPolicy';
+import {SearchGuard} from './SearchGuard';
 
 export const DEFAULT_MAX_TURNS = 5;
 
@@ -268,9 +269,12 @@ export async function* runAgent(
     maxTurns = DEFAULT_MAX_TURNS,
     signal,
     executionPolicy,
+    searchGuard,
     memory,
   } = options;
   const policy = executionPolicy ? new ExecutionPolicy() : undefined;
+  const guardedSearch = policy && searchGuard && allowedTalentNames.includes('web_search')
+    ? SearchGuard.from(initialParams.messages ?? []) : undefined;
 
   yield {type: 'run_started', messageId};
 
@@ -317,6 +321,18 @@ export async function* runAgent(
         break;
       }
 
+      // An explicit search-only request gets a deterministic first query and
+      // at most one alternate query. A failed search is not proof of absence.
+      const guardedQuery = !isForcedFinal && !policy?.disabled.has('web_search')
+        ? guardedSearch?.nextQuery() : undefined;
+      if (guardedSearch?.unresolved && !guardedQuery) {
+        const content = guardedSearch.limitation();
+        yield {type: 'token', delta: {content}};
+        yield {type: 'step_finished', turn, toolCalls: undefined};
+        lastResult = {text: content, content} as CompletionResult;
+        break;
+      }
+
       // Per-iteration locals for marker detection. Declared INSIDE the
       // while body so each turn gets a fresh value automatically — no
       // function-scope state, no manual reset. A multi-step run with a
@@ -341,7 +357,7 @@ export async function* runAgent(
         ? {...initialParams, messages, tools: undefined}
         : policy ? {...initialParams, messages, tools: Array.isArray(activeTools) && activeTools.length ? activeTools : undefined} : {...initialParams, messages};
 
-      if(memory){
+      if(memory && !guardedQuery){
         const compacted=await memory.compact(turnParams,async params=>{
           const pending=engine.completion(params);
           unsettledCompletion=pending.then(()=>{},()=>{});
@@ -365,8 +381,15 @@ export async function* runAgent(
       // settled promise — never rejects — by capturing the error in
       // `engineError` for surface above.
       let engineError: Error | null = null;
-      const completionPromise = engine
-        .completion(turnParams, data => {
+      const completionPromise = guardedQuery
+        ? Promise.resolve().then(() => {
+            lastResult = {text: '', content: '', tool_calls: [{
+              id: `guard_${callIdSeed}_${turn}`, type: 'function',
+              function: {name: 'web_search', arguments: JSON.stringify({query: guardedQuery})},
+            }]} as CompletionResult;
+            queue.finish();
+          })
+        : engine.completion(turnParams, data => {
           // llama.rn's stopCompletion is non-blocking — native can keep
           // firing this callback for seconds after Stop. Drop the chunk
           // so the consumer pipeline doesn't churn during wind-down.
@@ -566,6 +589,7 @@ export async function* runAgent(
         break;
       }
 
+      for (const outcome of outcomes) guardedSearch?.observe(outcome);
       memory?.observe(calls,outcomes,finishedResult);
 
       if (policy?.denied) {
