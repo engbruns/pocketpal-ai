@@ -149,8 +149,14 @@ export const LocalAgentScreen=observer(()=>{
    </Card.Content></Card>
    {section('ИНСТРУМЕНТЫ')}
    <Card mode="outlined">
-     <List.Accordion title="Рабочая директория" description="Файлы агента" left={p=><List.Icon {...p} icon="folder-outline"/>}>
-       <View style={styles.detail}><Text selectable variant="bodySmall">{ROOT}</Text><Text>Внутренняя папка. Запись проверяется; при замене сохраняется резервная копия.</Text></View>
+     <List.Accordion title="Рабочая директория" description={agentModeStore.defaultWorkspace==='private'?'Внутренняя папка':roots.find(r=>r.id===agentModeStore.defaultWorkspace)?.name??'Выбранная папка недоступна'} left={p=><List.Icon {...p} icon="folder-outline"/>}>
+       <View style={styles.detail}><Text variant="bodySmall">Основная папка для обычных файловых задач. Можно переключаться между подключёнными папками. Служебная память, журнал и прежние файлы остаются во внутреннем хранилище.</Text>
+       <RadioButton.Group value={agentModeStore.defaultWorkspace} onValueChange={value=>{if(locked||!agentModeStore.ready)return;if(value==='private'||roots.some(r=>r.id===value&&r.available))void nativeAction(()=>agentModeStore.setDefaultWorkspace(value));}}>
+         <RadioButton.Item label="Внутренняя папка (приватная)" value="private" disabled={locked}/>
+         {roots.map(root=><RadioButton.Item key={root.id} label={root.name+(root.available?'':' — доступ потерян')} value={root.id} disabled={locked||!root.available}/>)}
+       </RadioButton.Group>
+       <Text selectable variant="bodySmall">{ROOT}</Text><Text variant="bodySmall">Внутренний путь недоступен обычному файловому менеджеру. Подключите общую папку, чтобы видеть создаваемые файлы в Android Files. При потере доступа к выбранной папке агент не переключается сам.</Text>
+       <Button disabled={locked||!NativeLocalTerminal} onPress={chooseRoot}>Добавить рабочую папку</Button></View>
      </List.Accordion>
      <List.Accordion title="Терминал и устройство" description="Ручная проверка инструментов" left={p=><List.Icon {...p} icon="console"/>}>
        <View style={styles.detail}>
@@ -163,9 +169,9 @@ export const LocalAgentScreen=observer(()=>{
      </List.Accordion>
    </Card>
    <Card mode="outlined"><Card.Content style={styles.gap}>
-     <Text variant="titleMedium">Подключённые папки (SAF)</Text>
+     <Text variant="titleMedium">Рабочие и дополнительные папки (SAF)</Text>
      <Text variant="bodySmall">Выберите папки через системный диалог. Чтение, создание, SHA-256, копирование и поддерживаемые провайдером перемещение/переименование. Пакетное переименование через предварительный план и журнал. Без перезаписи и удаления.</Text>
-     {roots.map(root=><View key={root.id} style={styles.detail}><Text>{root.name}</Text><Text selectable variant="bodySmall">{root.id}</Text><Text variant="bodySmall">{!root.available?'Доступ потерян':root.write?'Чтение и создание':'Только чтение'}</Text><Button disabled={locked} onPress={()=>revokeRoot(root.id)}>Отключить</Button></View>)}
+     {roots.map(root=><View key={root.id} style={styles.detail}><Text>{root.name}{agentModeStore.defaultWorkspace===root.id?' · основная':''}</Text><Text selectable variant="bodySmall">{root.id}</Text><Text variant="bodySmall">{!root.available?'Доступ потерян':root.write?'Чтение и создание':'Только чтение'}</Text><Button disabled={locked||!root.available||!agentModeStore.ready||agentModeStore.defaultWorkspace===root.id} onPress={()=>void nativeAction(()=>agentModeStore.setDefaultWorkspace(root.id))}>Назначить основной</Button><Button disabled={locked} onPress={()=>revokeRoot(root.id)}>Отключить</Button></View>)}
      <Button mode="contained" disabled={locked||!NativeLocalTerminal} onPress={chooseRoot}>Подключить папку</Button>
      <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(refreshRoots)}>Обновить список</Button>
    </Card.Content></Card>

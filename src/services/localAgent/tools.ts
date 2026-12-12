@@ -8,6 +8,7 @@ import type {TalentEngine, TalentExecuteContext, TalentResult, ToolDefinition, E
 import {wrapUntrusted} from '../talents/untrustedContent';
 import {workspacePath} from './path';
 import {workspacePage} from './workspacePage';
+import {effectiveWorkspace,sharedRoot,PRIVATE_WORKSPACE} from './workspaceSelection';
 import {commandProbe,commandTimeout} from '../agent/ExternalCommands';
 import type {ApprovalSession, ApprovalScope} from '../agent/ApprovalSession';
 
@@ -91,6 +92,7 @@ async function workspace(args: Record<string, unknown>, ctx?: TalentExecuteConte
   const signal=ctx?.signal;
   check(signal);
   await FS.mkdir(ROOT);
+  if(args.action==='location')return {workspace:'private',absolute_path:ROOT,visible_in_file_manager:false};
   if (args.action === 'find') {
     const name = workspacePath(args.name);
     if (name.includes('/')) throw new Error('Use basename only.');
@@ -105,25 +107,25 @@ async function workspace(args: Record<string, unknown>, ctx?: TalentExecuteConte
         else if (item.isFile() && item.name.toLowerCase() === name.toLowerCase()) matches.push(item.path.slice(ROOT.length + 1));
       }
     }
-    return {matches, scanned: Math.min(scanned, 5000), truncated};
+    return {matches, root:ROOT, absolute_paths:matches.map(m=>ROOT+'/'+m), scanned: Math.min(scanned, 5000), truncated};
   }
   const rel = workspacePath(args.path, args.action === 'list');
   const path = rel ? ROOT + '/' + rel : ROOT;
   switch (args.action) {
     case 'list': {
       const entries = await FS.readDir(path);
-      return {entries: entries.slice(0, 80).map(x => x.name + (x.isDirectory() ? '/' : '')), truncated: entries.length > 80};
+      return {absolute_path:path,entries: entries.slice(0, 80).map(x => x.name + (x.isDirectory() ? '/' : '')), truncated: entries.length > 80};
     }
-    case 'read': return {path: rel, content: await read(path)};
+    case 'read': return {path: rel, absolute_path:path,content: await read(path)};
     case 'hash': {
       if(!(await FS.stat(path)).isFile())throw Error('Expected regular file');
-      return {path:rel,sha256:await FS.hash(path,'sha256')};
+      return {path:rel,absolute_path:path,sha256:await FS.hash(path,'sha256')};
     }
     case 'mkdir':
       await confirm('Создать папку?', rel, signal,ctx?.approval,'workspace.mkdir');
       check(signal);
       await FS.mkdir(path);
-      return {created: rel, verified: (await FS.stat(path)).isDirectory()};
+      return {created: rel, absolute_path:path, verified: (await FS.stat(path)).isDirectory()};
     case 'write': {
       const content = args.content;
       if (typeof content !== 'string' || size(content) > 8000) throw new Error('Expected UTF-8 text up to 8 KB.');
@@ -137,7 +139,7 @@ async function workspace(args: Record<string, unknown>, ctx?: TalentExecuteConte
       check(signal);
       await FS.writeFile(path, content, 'utf8');
       if (await read(path) !== content) throw new Error('Write verification failed. Backup: ' + backup);
-      return {written: rel, bytes: size(content), backup, verified: true,sha256:await FS.hash(path,'sha256')};
+      return {written: rel, absolute_path:path, bytes: size(content), backup, verified: true,sha256:await FS.hash(path,'sha256')};
     }
     default: throw new Error('Unsupported workspace action.');
   }
@@ -154,11 +156,20 @@ export function reviewWebRequest(handler:TalentEngine):TalentEngine {
 }
 export class WorkspaceEngine implements TalentEngine {
   readonly name = 'local_workspace';
+  constructor(private readonly defaultRoot=PRIVATE_WORKSPACE){}
   toToolDefinition() {
-    return schema(this.name, 'List, find, read, hash, write and create folders in private app workspace. Relative paths only. Writes follow user approval policy and keep a backup. Find by basename if a file moved.',
-      {action: enumArg(['list','find','read','write','mkdir','hash']), path: text, name: text, content: text});
+    return schema(this.name, 'List, read, hash, write and create folders in the user-selected default workspace. Relative paths only. location reports the actual root. Explicit workspace=private accesses internal app storage; find by basename is private-only, for shared folders use paged list. Shared writes create new files only with separate consent; private replacement keeps backup. Never silently change root.',
+      {action: enumArg(['location','list','find','read','write','mkdir','hash']), workspace:enumArg(['default','private']),path: text, name: text, content: text,offset:{type:'integer'},limit:{type:'integer',minimum:1,maximum:80},snapshot_token:text});
   }
-  execute(args: Record<string, unknown>, ctx?: TalentExecuteContext) {
+  execute(args: Record<string, unknown>, ctx?: TalentExecuteContext):Promise<TalentResult> {
+    let root:string;
+    try{root=effectiveWorkspace(this.defaultRoot,args.workspace);}catch(e){return Promise.resolve(err(e));}
+    if(root!==PRIVATE_WORKSPACE){
+      if(args.action==='find')return Promise.resolve(err('Default is a shared folder; use paged list and recurse, or explicitly select private.'));
+      const action=args.action==='write'?'write_new':args.action;
+      const {workspace:_workspace,name:_name,...rest}=args;
+      return new SharedWorkspaceEngine(this.defaultRoot).execute({...rest,action,root_id:root},ctx);
+    }
     return serial(async () => {
       const data=await workspace(args,ctx) as Record<string,unknown>;
       const action=String(args.action);
@@ -174,19 +185,24 @@ const settings: Record<string, string> = {
 /** Root selection/revocation is user-only in settings. */
 export class SharedWorkspaceEngine implements TalentEngine {
   readonly name='local_shared_workspace';
+  constructor(private readonly defaultRoot=PRIVATE_WORKSPACE){}
   toToolDefinition(){
-    return schema(this.name,'Use user-selected Android document-tree roots. List directory pages (use next_offset and snapshot_token), stat/read text, create new files/folders, stream hash/copy/rename/move regular files without overwrite or deletion. Batch rename via dry run, paged preview, approved apply. SAF paths are not shell paths.',
-      {action:enumArg(['roots','list','stat','read','mkdir','write_new','hash','copy','rename','move','batch_plan','batch_preview','batch_apply']),root_id:text,path:text,content:text,destination:text,prefix:text,sort:enumArg(['modified','name']),filter:enumArg(['images','all_files']),start:{type:'integer'},digits:{type:'integer'},plan_id:text,offset:{type:'integer'},limit:{type:'integer',minimum:1,maximum:80},snapshot_token:text});
+    return schema(this.name,'Use user-selected Android document-tree roots. Omit root_id or use default for the selected primary shared folder; roots lists all connected folders; location reports the selected root. List directory pages (use next_offset and snapshot_token), stat/read text, create new files/folders, stream hash/copy/rename/move regular files without overwrite or deletion. Batch rename via dry run, paged preview, approved apply. SAF paths are not shell paths.',
+      {action:enumArg(['roots','location','list','stat','read','mkdir','write_new','hash','copy','rename','move','batch_plan','batch_preview','batch_apply']),root_id:text,path:text,content:text,destination:text,prefix:text,sort:enumArg(['modified','name']),filter:enumArg(['images','all_files']),start:{type:'integer'},digits:{type:'integer'},plan_id:text,offset:{type:'integer'},limit:{type:'integer',minimum:1,maximum:80},snapshot_token:text});
   }
   execute(args:Record<string,unknown>,ctx?:TalentExecuteContext){
     return serial(async()=>{
       check(ctx?.signal);
       if(!NativeLocalTerminal)throw new Error('Native workspace unavailable');
-      if(args.action==='roots')return ok(JSON.parse(await NativeLocalTerminal.listWorkspaces()));
+      const roots=JSON.parse(await NativeLocalTerminal.listWorkspaces());
+      if(args.action==='roots')return ok({...roots,default_workspace:this.defaultRoot});
       const action=String(args.action??'');
-      if(!['list','stat','read','mkdir','write_new','hash','copy','rename','move','batch_plan','batch_preview','batch_apply'].includes(action))throw new Error('Unsupported workspace action');
-      const root=String(args.root_id??'');
-      if(!/^[a-f0-9-]{36}$/.test(root))throw new Error('Choose a root id returned by roots');
+      if(!['location','list','stat','read','mkdir','write_new','hash','copy','rename','move','batch_plan','batch_preview','batch_apply'].includes(action))throw new Error('Unsupported workspace action');
+      const root=sharedRoot(this.defaultRoot,args.root_id);
+      const selected=(roots.roots??[]).find((r:{id:string;name:string;available:boolean;write:boolean})=>r.id===root);
+      if(!selected?.available)throw new Error('Selected folder unavailable. Restore its access or choose another folder in settings. No fallback.');
+      const location={root_id:root,root_name:selected.name,provider:'SAF',absolute_path:null,location_note:'Use the folder selected in Android Files and its relative path. A document-tree root is not necessarily a filesystem path.'};
+      if(action==='location')return ok(location);
       const path=workspacePath(args.path===''?'.':args.path,['list','stat','batch_plan','batch_preview','batch_apply'].includes(action));
       let content:unknown=action==='write_new'?args.content:'';
       if(action==='list')content=workspacePage(args);
@@ -195,7 +211,7 @@ export class SharedWorkspaceEngine implements TalentEngine {
       if(action==='batch_preview'||action==='batch_apply')content=JSON.stringify({plan_id:args.plan_id,offset:args.offset});
       if(typeof content!=='string'||size(content)>8000)throw new Error('Text up to 8 KB');
       if(action==='mkdir'||action==='write_new'){
-        await confirm('Создать документ в подключённой папке?',root+' / '+path+'\n\n'+content,ctx?.signal,ctx?.approval,'external.write');
+        await confirm('Создать документ в подключённой папке?',selected.name+' ('+root+') / '+path+'\n\n'+content,ctx?.signal,ctx?.approval,'external.write');
       }
       if(['copy','rename','move'].includes(action))await confirm('Выполнить операцию с файлом?',action+'\n'+root+' / '+path+' → '+String(args.destination)+'\nБез перезаписи; сверка SHA-256.',ctx?.signal,ctx?.approval,'external.write');
       if(action==='batch_apply'){
@@ -211,7 +227,7 @@ export class SharedWorkspaceEngine implements TalentEngine {
         if(result.status==='failed')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Workspace operation failed; review rollback receipt.'};
         check(ctx?.signal);
         const verified=result.verified===true||action==='hash'&&typeof result.sha256==='string';
-        return ok(result,verified?{scope:'saf:'+root,target:typeof result.path==='string'?result.path:path,operation:action,state:'verified',...(typeof result.sha256==='string'?{sha256:result.sha256}:{})}:undefined);
+        return ok({...result,...location,relative_path:typeof result.path==='string'?result.path:path},verified?{scope:'saf:'+root,target:typeof result.path==='string'?result.path:path,operation:action,state:'verified',...(typeof result.sha256==='string'?{sha256:result.sha256}:{})}:undefined);
       }finally{ctx?.signal.removeEventListener('abort',stop);}
     });
   }
@@ -349,7 +365,7 @@ export const TERMINAL_HELP = 'help | pwd | ls [path] | cat <path> | find <basena
 export class TerminalEngine implements TalentEngine {
   readonly name = 'local_terminal';
   toToolDefinition() {
-    return schema(this.name,'Minimal built-in terminal. Fixed commands only, not arbitrary shell. Use uname -r for Linux kernel release; getprop ro.build.version.release gives Android OS version only. Use local_workspace for writing files, not shell redirection. '+TERMINAL_HELP,{command:text},['command']);
+    return schema(this.name,'Minimal built-in terminal. Fixed commands only, not arbitrary shell. File commands and pwd operate explicitly in private internal storage; for the selected default workspace use local_workspace. Use uname -r for Linux kernel release; getprop ro.build.version.release gives Android OS version only. Use local_workspace for writing files, not shell redirection. '+TERMINAL_HELP,{command:text},['command']);
   }
   execute(args: Record<string, unknown>, ctx?: TalentExecuteContext) {
     return serial(async () => {
@@ -362,7 +378,8 @@ export class TerminalEngine implements TalentEngine {
       if(match) {
         const [,cmd,arg]=match;
         const action=({ls:'list',cat:'read',find:'find',mkdir:'mkdir'} as const)[cmd as 'ls'|'cat'|'find'|'mkdir'];
-        return ok(await workspace({action,path:arg,name:arg},ctx));
+        const data=await workspace({action,path:arg,name:arg},ctx) as Record<string,unknown>;
+        return ok(data,action==='mkdir'&&data.verified===true&&typeof arg==='string'?{scope:'private',target:arg,operation:'mkdir',state:'verified'}:undefined);
       }
       if(!NativeLocalTerminal) throw new Error('Native terminal unavailable.');
       const result=JSON.parse(await NativeLocalTerminal.execute(command==='uname -r'?'uname':command));

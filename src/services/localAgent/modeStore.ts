@@ -4,6 +4,7 @@ import type {Pal} from '../../types/pal';
 import {defaults,clampTurns,type Modes} from './chatModes';
 import {normalizeApprovalMode,type ApprovalMode} from '../agent/ApprovalSession';
 import {clampThreshold,type MemoryStats} from '../agent/AgentMemory';
+import {normalizeWorkspace,PRIVATE_WORKSPACE} from './workspaceSelection';
 const KEY='LocalAgent.chatModes.v1';
 class ModeStore {
   sessions:Record<string,Modes>={};
@@ -12,6 +13,7 @@ class ModeStore {
   approvalMode:ApprovalMode='manual';
   memoryEnabled=true;
   foregroundTasks=false;
+  defaultWorkspace=PRIVATE_WORKSPACE;
   consultMode:'off'|'local'|'remote'='off';
   consultModel='';
   memoryThreshold=75;
@@ -35,6 +37,7 @@ class ModeStore {
         this.approvalMode=normalizeApprovalMode(data.approvalMode);
         this.memoryEnabled=data.memoryEnabled!==false;
         this.foregroundTasks=data.foregroundTasks===true;
+        this.defaultWorkspace=normalizeWorkspace(data.defaultWorkspace);
         this.consultMode=data.consultMode==='local'||data.consultMode==='remote'?data.consultMode:'off';
         this.consultModel=typeof data.consultModel==='string'?data.consultModel:'';
         this.memoryThreshold=clampThreshold(data.memoryThreshold);
@@ -53,12 +56,13 @@ class ModeStore {
   resetDraft(){this.draft=undefined;}
   setMaxTurns(n:number){if(this.ready){this.maxTurns=clampTurns(n);void this.save();}}
   setApprovalMode(mode:ApprovalMode){if(this.ready){this.approvalMode=mode;void this.save();}}
+  async setDefaultWorkspace(value:string){if(this.ready){runInAction(()=>{this.defaultWorkspace=normalizeWorkspace(value);});await this.save();}}
   setForegroundTasks(value:boolean){if(this.ready){this.foregroundTasks=value;void this.save();}}
   setConsult(mode:'off'|'local'|'remote',model=''){if(this.ready){this.consultMode=mode;this.consultModel=model;void this.save();}}
   setMemoryEnabled(value:boolean){if(this.ready){this.memoryEnabled=value;void this.save();}}
   setMemoryThreshold(value:number){if(this.ready){this.memoryThreshold=clampThreshold(value);void this.save();}}
   recordMemory(value:MemoryStats&{folder:string;markdown:string}){this.lastMemory=value;}
   clearMemoryPreview(){this.lastMemory=undefined;}
-  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode,memoryEnabled:this.memoryEnabled,memoryThreshold:this.memoryThreshold,consultMode:this.consultMode,consultModel:this.consultModel,foregroundTasks:this.foregroundTasks}));}catch(e){console.warn('Agent preferences not persisted',e);}}
+  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode,memoryEnabled:this.memoryEnabled,memoryThreshold:this.memoryThreshold,consultMode:this.consultMode,consultModel:this.consultModel,foregroundTasks:this.foregroundTasks,defaultWorkspace:this.defaultWorkspace}));}catch(e){console.warn('Agent preferences not persisted',e);}}
 }
 export const agentModeStore=new ModeStore();

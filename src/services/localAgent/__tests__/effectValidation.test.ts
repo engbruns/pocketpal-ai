@@ -28,3 +28,19 @@ describe('effect ledger',()=>{
     expect(l.note()).toContain('observed');
   });
 });
+
+describe('T10 workspace receipt regression',()=>{
+  it('does not stale verified parent directory existence when creating a child',()=>{
+    const l=new EffectLedger(),d=call('local_workspace',{action:'mkdir',path:'alpha-test'});
+    l.observe(d,result(d,{type:'text',summary:'mkdir',evidence:{scope:'private',target:'alpha-test',operation:'mkdir',state:'verified'}}));
+    const w=call('local_workspace',{action:'write',path:'alpha-test/probe.txt'},'b');
+    l.observe(w,result(w,{type:'text',summary:'write',evidence:{scope:'private',target:'alpha-test/probe.txt',operation:'write',state:'verified',sha256:'a'.repeat(64)}}));
+    expect(l.note()).toBeUndefined();
+  });
+  it('does invalidate directory evidence for unknown external execution',()=>{
+    const l=new EffectLedger(),d=call('local_workspace',{action:'mkdir',path:'a'});
+    l.observe(d,result(d,{type:'text',summary:'mkdir',evidence:{scope:'private',target:'a',operation:'mkdir',state:'verified'}}));
+    const b=call('local_termux',{action:'direct_bash'},'b');l.observe(b,result(b,{type:'text',summary:'returned'}));
+    expect(l.note()).toContain('stale');
+  });
+});
