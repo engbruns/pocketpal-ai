@@ -392,12 +392,14 @@ jobs:
           cat release-notes.txt >> "$GITHUB_STEP_SUMMARY"
           TAG=local-agent-v0.5.0-alpha
           # Never replace an already published version or its assets.
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\")" > existing-release.json
+          if [ -s existing-release.json ]; then
             echo "::error::Release already exists; inspect it or advance version, never overwrite."
             exit 1
           fi
           gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease --title "Local Agent 0.5.0-alpha" --notes-file release-notes.txt Local-Agent-Android.apk LocalAgent-JS-update.zip SHA256SUMS.txt
-          gh api "repos/$GH_REPO/releases/tags/$TAG" > remote-release.json
+          # Drafts are not necessarily resolvable through the published-tag endpoint.
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\")" > remote-release.json
           python3 - <<'PY'
           import hashlib, json, os
           release=json.load(open("remote-release.json"))
@@ -411,4 +413,5 @@ jobs:
               assert assets[name]["size"]==os.path.getsize(name), name+" size mismatch"
               assert assets[name]["digest"]=="sha256:"+h.hexdigest(), name+" digest mismatch"
           PY
-          gh release edit "$TAG" --draft=false --latest=false
+          RELEASE_ID=$(python3 -c 'import json; print(json.load(open("remote-release.json"))["id"])')
+          gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -F draft=false -f make_latest=false --jq '{tag_name,draft,prerelease,html_url}'
