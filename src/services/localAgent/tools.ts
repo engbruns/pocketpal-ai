@@ -278,7 +278,7 @@ function externalResult(result:Record<string,unknown>):TalentResult {
 }
 // A user stop releases the JS serial queue even though Android may continue
 // an already-dispatched external action. A late result cannot restart the run.
-async function externalWait(promise:Promise<string>,signal?:AbortSignal):Promise<string> {
+export async function externalWait(promise:Promise<string>,signal?:AbortSignal):Promise<string> {
   if(!signal)return promise;
   check(signal);
   let stop:()=>void=()=>{};

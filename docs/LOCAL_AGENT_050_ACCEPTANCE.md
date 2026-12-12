@@ -1,0 +1,33 @@
+# 0.5.0-alpha — acceptance checklist
+
+Status: not released. Prototype branch only. Tests below require actual observations;
+a model's assertion of success never constitutes acceptance.
+
+| ID | Test | Expected evidence |
+|---|---|---|
+| A01 | Clean APK install, native fingerprint, JS version and matching Dev Center update | Device diagnostics and SHA-256 of exact APK/inner ZIP; reject mismatching runtime |
+| A02 | MYRMECOLOGY-002 and a separate ordinary question requiring autonomous search | Preserved literal names/terms; autonomous search/retry; relevant results; no obligatory preflight for ordinary agent tasks |
+| A03 | Local text file create/read/hash; deny overwrite | Observed file and matching SHA; denial leaves original intact |
+| A04 | SAF disposable folder, copy/rename/provider-supported move | Source/target inspection and verified SHA; collision rejected |
+| A05 | SAF batch preview and commit, 10 then 1000 disposable files | Exact names and counts; SHA preserved; cancellation or failure journals; no blind replay |
+| A06 | Termux allowed/denied; Python and Bash; AutoPie configured test recipe | Actual stdout/exit or callback; denial no dispatch; timeout unknown, not success |
+| A07 | Run interrupted after pending receipt; reopen | Pending/unknown visible, no automatic replay |
+| A08 | Import disabled SKILL, enable it, note hook and deny hook | Run-local visibility only; denial before dispatch |
+| A09 | Calculator scoped Accessibility, stale snapshot, task end | Correct visible result, stale rejected, scope revoked; no access outside selected app |
+| A10 | Local planner/reviewer; configured cloud consultation | Shared budget, advisory text only; exact approved remote payload; cancellation |
+| A11 | Test MCP server list and harmless call; deny and timeout | Exact schema, valid output, no unsolicited connection, unknown on ambiguous effect |
+| A12 | Foreground notification and Stop; screen lock | Native stop flag, JS cancellation when scheduled, no false guarantee of survival |
+| A13 | USB connect/deny/allow/disconnect; ESP32 compile existing project | Observed descriptors, permission status, actual exit and artifact hashes |
+| A14 | Exact external programmer recipe for known test board | Recipe own consent, actual flash and independent readback/serial verification. Blocked until recipe/board available |
+| A15 | Diagnostic report | No keys, URLs, paths, prompts, device identifiers or installed app names |
+
+Build gates: current-head TypeScript, targeted regression suite, JS bundle and
+production Android APK, payload and fingerprint checks. Native naming unit fixture
+must also be executed; device tests are separate. Do not mark A14 complete merely
+because handoff returned ok. No claim of restart/resume scheduler, full YAML/SDK
+MCP, generic USB flashing, or parallel autonomous subagents.
+
+Release: publish only accepted cumulative APK and matching JS bundle. Verify the
+exact downloaded APK and inner update ZIP separately, not GitHub Actions outer ZIP
+or Git blob/commit SHA. Record release URLs, byte sizes, file SHA-256, native
+fingerprint, exact commit and device acceptance results in LOCAL_AGENT_STATE.md.

@@ -1,7 +1,7 @@
 import NativeLocalTerminal from '../../specs/NativeLocalTerminal';
 import type {TalentEngine,TalentExecuteContext,TalentResult,ToolDefinition} from '../talents/types';
 import {wrapUntrusted} from '../talents/untrustedContent';
-import {confirm} from './tools';
+import {confirm,externalWait} from './tools';
 import {compilePlan,parseArtifacts,handoffPayload,PROBE_SCRIPT,type FirmwareArtifact} from '../agent/Esp32Plan';
 
 /** Run-local ESP32 orchestration. No inferred board, built-in compiler or
@@ -17,6 +17,7 @@ export class Esp32Session implements TalentEngine {
     const error=(message:string,code?:'user_declined'|'method_declined'|'external_unknown'):TalentResult=>({type:'error',summary:message,errorMessage:message,...(code?{errorCode:code}:{})});
     if(!NativeLocalTerminal)return error('Native executor unavailable');
     if(args.action==='builds')return ok([...this.builds.values()]);
+    let dispatched=false;
     try{
       if(ctx?.signal.aborted)return error('Cancelled');
       if(args.action==='probe'||args.action==='compile'){
@@ -25,7 +26,8 @@ export class Esp32Session implements TalentEngine {
         const script=plan?.script??PROBE_SCRIPT;
         await confirm(plan?'Собрать прошивку ESP32 через Termux?':'Проверить установленные инструменты ESP32?',script+'\nВыполняется с разрешениями Termux. Установка пакетов автоматически не выполняется.',ctx?.signal,ctx?.approval,'external.command');
         if(ctx?.signal.aborted)return error('Cancelled');
-        const result=JSON.parse(await NativeLocalTerminal.runTermuxJob('bash',script,plan?600:45));
+        dispatched=true;
+        const result=JSON.parse(await externalWait(NativeLocalTerminal.runTermuxJob('bash',script,plan?600:45),ctx?.signal));
         if(result.status==='unknown')return error('Termux job outcome unknown; inspect before retrying','external_unknown');
         if(result.status!=='ok'||result.exit_code!==0)return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Compiler/probe failed; see actual executor output'};
         if(!plan)return ok(result);
@@ -46,7 +48,9 @@ export class Esp32Session implements TalentEngine {
         if(ctx?.signal.aborted)return error('Cancelled');
         const current=JSON.parse(await NativeLocalTerminal.usbDetail(args.device_id));
         if(current.vid!==device.vid||current.pid!==device.pid||current.device_id!==device.device_id)return error('USB target changed; reselect device');
-        const result=JSON.parse(await NativeLocalTerminal.runAutoPie(args.recipe_id,data));
+        if(ctx?.signal.aborted)return error('Cancelled');
+        dispatched=true;
+        const result=JSON.parse(await externalWait(NativeLocalTerminal.runAutoPie(args.recipe_id,data),ctx?.signal));
         if(result.status!=='ok')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'External programmer outcome not verified; inspect before retrying',errorCode:'external_unknown'};
         return ok({handoff:payload,recipe_reported_status:'ok',receipt:result,flash_verified:false,note:'External recipe reports completion; independent firmware readback/serial verification is still required.'});
       }
@@ -54,7 +58,7 @@ export class Esp32Session implements TalentEngine {
     }catch(e){
       const code=(e as {code?:unknown})?.code;
       if(code==='user_declined'||code==='method_declined')return error('External operation declined',code);
-      return error(e instanceof Error?e.message:'ESP32 operation failed');
+      return error(dispatched?'External ESP32 operation outcome unknown; inspect before retrying':e instanceof Error?e.message:'ESP32 operation failed',dispatched?'external_unknown':undefined);
     }
   }
 }

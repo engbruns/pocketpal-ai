@@ -1,6 +1,7 @@
 import type {TurboModule} from 'react-native';
 import {Platform, TurboModuleRegistry} from 'react-native';
 export interface Spec extends TurboModule {
+  runtimeInfo(): Promise<string>;
   execute(command: string): Promise<string>;
   listWorkspaces(): Promise<string>;
   pickWorkspace(): Promise<string>;

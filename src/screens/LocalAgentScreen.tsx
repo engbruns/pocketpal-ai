@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {Alert,ScrollView,StyleSheet,View} from 'react-native';
+import {Alert,ScrollView,StyleSheet,View,Share} from 'react-native';
 import {Button,Card,Text,TextInput,List,RadioButton,Switch} from 'react-native-paper';
 import {observer} from 'mobx-react';
 import {useTheme} from '../hooks';
@@ -15,6 +15,7 @@ import {listSkills,importSkill,setSkillEnabled,removeSkill} from '../services/lo
 import {parseSkill,type StoredSkill} from '../services/agent/Skills';
 import {getMcpConfig,saveMcpConfig,removeMcpConfig} from '../services/localAgent/mcpStorage';
 import NativeLocalTerminal from '../specs/NativeLocalTerminal';
+import {capabilityReport} from '../services/localAgent/capabilityDoctor';
 type SharedRoot={id:string;name:string;available:boolean;write:boolean};
 export const LocalAgentScreen=observer(()=>{
  const theme=useTheme();
@@ -23,6 +24,7 @@ export const LocalAgentScreen=observer(()=>{
  const [busy,setBusy]=useState(false);
  const [command,setCommand]=useState('help');
  const [output,setOutput]=useState('');
+ const [diagnostics,setDiagnostics]=useState('');
  const [roots,setRoots]=useState<SharedRoot[]>([]);
  const [externalOutput,setExternalOutput]=useState('');
  const [screenPackage,setScreenPackage]=useState('');
@@ -69,6 +71,13 @@ export const LocalAgentScreen=observer(()=>{
     <Text variant="bodySmall" style={{color:theme.colors.onSurfaceVariant}}>Программный слой {RUNTIME_VERSION}</Text>
     <Text variant="bodyMedium">Режимы включаются в самом чате. Здесь настраивается исполнительная часть.</Text>
    </View>
+   {section('ДИАГНОСТИКА')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Проверка возможностей</Text>
+     <Text variant="bodySmall">Версия JS, отпечаток нативного ядра, SAF, Termux, AutoPie, Accessibility и USB. Только чтение состояния; без сетевых вызовов, запуска команд и запроса разрешений.</Text>
+     <Button mode="contained" disabled={locked} onPress={()=>void nativeAction(async()=>setDiagnostics(JSON.stringify(await capabilityReport(),null,2)))}>Собрать отчёт</Button>
+     {diagnostics?<><Text selectable variant="bodySmall">{diagnostics}</Text><Button disabled={locked} onPress={()=>void nativeAction(async()=>{await Share.share({message:diagnostics});})}>Поделиться отчётом</Button></>:null}
+   </Card.Content></Card>
    {section('ПОЛИТИКА ИСПОЛНЕНИЯ')}
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <Text variant="titleMedium">Глубина агентного цикла</Text>

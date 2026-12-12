@@ -145,7 +145,7 @@ internal class LocalWorkspaceBridge(private val context: Context) {
   }
   private fun ensureActive(id:String,tree:Uri){
     check(!cancelled.get()&&!LocalAgentTaskControl.stopRequested()){ "Workspace operation cancelled" }
-    check(tree(id,true)==tree){"Workspace selection changed"}
+    check(this.tree(id,true)==tree){"Workspace selection changed"}
   }
   private fun uniqueChildren(tree:Uri,parent:Node):List<Node>{
     check(parent.directory){"Not a directory"}
@@ -266,7 +266,7 @@ internal class LocalWorkspaceBridge(private val context: Context) {
       // names are known, move them out of the way, then restore originals.
       // No automatic cleanup/deletion of a possibly valuable document.
       var rolledBack=false
-      if(!uncertain&&runCatching{tree(id,true)==tree}.getOrDefault(false)){
+      if(!uncertain&&runCatching{this.tree(id,true)==tree}.getOrDefault(false)){
         rolledBack=runCatching{
           for((i,s) in stages.withIndex()){
             check(hash(tree,s.current,false)==s.hash){"Content changed; manual recovery"}

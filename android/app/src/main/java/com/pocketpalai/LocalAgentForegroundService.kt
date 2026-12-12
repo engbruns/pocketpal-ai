@@ -19,7 +19,8 @@ class LocalAgentForegroundService:Service(){
   override fun onBind(intent:Intent?):IBinder?=null
   override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
     val token=intent?.getStringExtra("run")?:run{stopSelf(startId);return START_NOT_STICKY}
-    if(intent.action==STOP){
+    if(intent?.action==STOP){
+      if(!LocalAgentTaskControl.status(token).optBoolean("matches"))return START_NOT_STICKY
       LocalAgentTaskControl.requestStop(token)
       LocalScreenService.revokeNow()
       stopForeground(STOP_FOREGROUND_REMOVE);stopSelf(startId)

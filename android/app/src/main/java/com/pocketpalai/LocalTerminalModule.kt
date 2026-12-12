@@ -48,6 +48,10 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
   private fun background(promise: Promise, action: () -> JSONObject) {
     executor.execute { try { promise.resolve(action().toString()) } catch(e: Exception) { promise.reject("LOCAL_AGENT",e.message,e) } }
   }
+  override fun runtimeInfo(promise:Promise) = background(promise) {
+    JSONObject().put("runtime_fingerprint",DevBundleStore.runtime(ctx))
+      .put("android_api",android.os.Build.VERSION.SDK_INT)
+  }
   override fun cancelWorkspace(promise:Promise){workspace.cancel();promise.resolve("{\"cancel_requested\":true}")}
   override fun listWorkspaces(promise: Promise) = background(promise) { workspace.roots() }
   override fun revokeWorkspace(id: String,promise: Promise) = background(promise) { workspace.revoke(id) }
