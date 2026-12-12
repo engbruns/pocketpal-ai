@@ -15,7 +15,7 @@ import {useCameraPermission} from 'react-native-vision-camera';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
 import {observer} from 'mobx-react';
-import {IconButton, Text} from 'react-native-paper';
+import {Icon, IconButton, Text} from 'react-native-paper';
 import {agentModeStore} from '../../services/localAgent/modeStore';
 
 import {hasVideoCapability} from '../../utils/pal-capabilities';
@@ -424,21 +424,24 @@ export const ChatInput = observer(
 
     const ru = uiStore.language === 'ru';
     const modeButton = (icon: string, label: string, active: boolean, disabled: boolean, onPress: () => void, testID: string) => (
-      <IconButton
+      <TouchableOpacity
         testID={testID}
-        icon={icon}
-        size={21}
+        accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{selected: active, disabled}}
         disabled={disabled}
         onPress={onPress}
-        iconColor={active ? theme.colors.onPrimary : theme.colors.onSurfaceVariant}
-        containerColor={active ? theme.colors.primary : 'transparent'}
+        activeOpacity={0.75}
         style={[
           styles.quickModeButton,
-          {borderColor: active ? theme.colors.primary : theme.colors.outlineVariant},
-        ]}
-      />
+          {
+            backgroundColor: active ? theme.colors.primary : 'transparent',
+            borderColor: active ? theme.colors.primary : theme.colors.outlineVariant,
+            opacity: disabled && !active ? 0.5 : 1,
+          },
+        ]}>
+        <Icon source={icon} size={21} color={active ? theme.colors.onPrimary : theme.colors.onSurfaceVariant} />
+      </TouchableOpacity>
     );
 
     return (

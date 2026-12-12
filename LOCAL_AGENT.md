@@ -36,3 +36,6 @@ Phone acceptance of 0.2.1 confirmed dynamic JS updates. Replace the two chat set
 0.2.1.1 follow-up: provide a permanent Assistant voice entry in Settings, reusing the existing global TTSSetupSheet and showing the selected voice. VoiceChip behavior is unchanged. Fix React Native 0.87 incompatible absoluteFillObject usage in chat settings backdrop. Device acceptance pending.
 
 - Tavily authentication: use the required Authorization Bearer header, not a JSON api_key field. Add provider connection test with a fixed public query, consent gate and HTTP status feedback; avoid repeat network calls after 401/403 within one agent task. Real API verification on phone pending.
+
+## 0.2.1.2 — Tavily extraction and mode icon hotfix
+Device testing confirmed Tavily search succeeds with the correct key but read_url falls back to unauthenticated Jina Reader and fails with 401. Implement Tavily's /extract with the existing key, basic depth, no images, and existing URL allowlist, consent, page budget and abort signal. Extraction can consume Tavily credits and HTTP 200 alone does not establish success. Fix the active icon disappearing during generation by rendering the icon independently of the disabled touch state. Native runtime unchanged. Full agent stop-on-denial, retry policy and memory remain planned for 0.2.2. Phone acceptance pending.

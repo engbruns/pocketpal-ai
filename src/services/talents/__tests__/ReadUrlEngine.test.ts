@@ -11,6 +11,7 @@ import type {SearchProvider, PageContent} from '../../search/types';
 import * as budget from '../../search/searchBudget';
 import * as search from '../../search';
 import {ExaProvider} from '../../search/providers/exa';
+import {TavilyProvider} from '../../search/providers/tavily';
 import {
   allowReadUrls,
   isReadUrlAllowed,
@@ -63,6 +64,22 @@ describe('ReadUrlEngine', () => {
       expect(result.summary).toContain('full page body');
       expect(result.summary).toContain('https://e.com/p');
     }
+  });
+
+  it('uses configured Tavily extraction instead of the default reader', async () => {
+    const fallback = jest.fn();
+    const provider = new TavilyProvider(()=>'key');
+    global.fetch = jest.fn().mockResolvedValue({
+      ok:true,status:200,text:async()=>JSON.stringify({results:[{url:'https://e.com/p',raw_content:'Tavily page body'}]})
+    });
+    const result = await new ReadUrlEngine(makeAccess({
+      getActiveProvider:()=>provider,readWithDefaultReader:fallback,
+    })).execute({url:'https://e.com/p'});
+    expect(result.type).toBe('text');
+    expect(result.summary).toContain('Tavily page body');
+    expect(fallback).not.toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect((global.fetch as jest.Mock).mock.calls[0][0]).toBe('https://api.tavily.com/extract');
   });
 
   it('falls back to the default reader when the provider lacks read()', async () => {

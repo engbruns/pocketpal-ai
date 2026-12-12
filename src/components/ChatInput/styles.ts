@@ -100,6 +100,7 @@ export const createStyles = ({
     },
     quickModeButton: {
       width: 36, height: 36, margin: 0, borderRadius: 18, borderWidth: 1,
+      alignItems: 'center', justifyContent: 'center',
     },
     controlBar: {
       flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',

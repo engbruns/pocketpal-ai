@@ -46,6 +46,35 @@ describe('TavilyProvider', () => {
     expect(JSON.parse(init.body)).toEqual({query: 'test', max_results: 1, search_depth: 'basic'});
   });
 
+  it('reads with Tavily Extract and the same trimmed Bearer key', async () => {
+    const page = 'https://example.com/p';
+    (global.fetch as jest.Mock).mockReturnValue(okJson({results:[{url:page, raw_content:'Page body'}], failed_results:[]}));
+    await expect(new TavilyProvider(()=> ' test-key ').read(page)).resolves.toEqual({url:page,text:'Page body'});
+    const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(url).toBe('https://api.tavily.com/extract');
+    expect(init.headers.Authorization).toBe('Bearer test-key');
+    expect(JSON.parse(init.body)).toEqual({urls:[page],extract_depth:'basic',format:'text',include_images:false});
+  });
+
+  it('does not report success for HTTP 200 with failed extraction or empty content', async () => {
+    const provider = new TavilyProvider(()=> 'key');
+    for (const body of [{results:[], failed_results:[{url:'https://example.com',error:'failed'}]}, {results:[{raw_content:'  '}]}]) {
+      (global.fetch as jest.Mock).mockReturnValue(okJson(body));
+      await expect(provider.read('https://example.com')).rejects.toThrow(/no readable content/);
+    }
+  });
+
+  it('rejects unauthorized reads without falling back or retrying', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({ok:false,status:401});
+    await expect(new TavilyProvider(()=> 'key').read('https://example.com')).rejects.toThrow('request failed (401)');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a key before extracting', async () => {
+    await expect(new TavilyProvider(()=> '').read('https://example.com')).rejects.toThrow(/key not set/i);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('keeps url and title when snippet is empty', async () => {
     (global.fetch as jest.Mock).mockReturnValue(
       okJson({results: [{title: 'T', url: 'https://e.com/x'}]}),
