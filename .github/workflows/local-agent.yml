@@ -149,6 +149,24 @@ jobs:
           yarn typecheck
           yarn jest --runInBand --coverage=false src/services/localAgent/__tests__ src/services/agent/__tests__
 
+      - name: Alpha native naming regression (isolated JVM)
+        if: github.ref == 'refs/heads/prototype/0.5.0'
+        run: |
+          set -euo pipefail
+          TEST_PROJECT=$(mktemp -d)
+          mkdir -p "$TEST_PROJECT/src/main/kotlin" "$TEST_PROJECT/src/test/kotlin"
+          cp android/app/src/main/java/com/pocketpalai/LocalBatchNames.kt "$TEST_PROJECT/src/main/kotlin/"
+          cp android/app/src/test/java/com/pocketpalai/LocalBatchNamesTest.kt "$TEST_PROJECT/src/test/kotlin/"
+          cp scripts/alpha-native-tests/settings.gradle scripts/alpha-native-tests/build.gradle "$TEST_PROJECT/"
+          android/gradlew -p "$TEST_PROJECT" test --tests com.pocketpal.LocalBatchNamesTest
+          python3 - "$TEST_PROJECT/build/test-results/test/TEST-com.pocketpal.LocalBatchNamesTest.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite=ET.parse(sys.argv[1]).getroot()
+          assert int(suite.attrib["tests"]) >= 3, "Native naming tests missing"
+          assert all(int(suite.attrib.get(k,0)) == 0 for k in ("failures","errors","skipped")), suite.attrib
+          print("Native naming test report:", suite.attrib)
+          PY
+
       - name: Embed native runtime fingerprint
         run: |
           mkdir -p android/app/src/main/assets
@@ -252,11 +270,6 @@ jobs:
 
       - name: Verify the Plus store gate
         run: scripts/verify-plus-gate.sh android/app/build/outputs/apk/prod/release/app-prod-release.apk --ungated
-
-      - name: Alpha native naming regression
-        if: github.ref == 'refs/heads/prototype/0.5.0'
-        working-directory: android
-        run: ./gradlew :app:testProdReleaseUnitTest --tests com.pocketpal.LocalBatchNamesTest
 
       - name: Package matching alpha JS update
         if: github.ref == 'refs/heads/prototype/0.5.0'

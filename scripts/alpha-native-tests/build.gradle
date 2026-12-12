@@ -1,0 +1,17 @@
+// Standalone JVM test harness for the exact Kotlin source copied by CI.
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version '2.2.0'
+}
+repositories {
+    mavenCentral()
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+kotlin {
+    jvmToolchain(17)
+}
+tasks.named('test') {
+    useJUnit()
+    testLogging { events 'passed', 'failed', 'skipped' }
+}
