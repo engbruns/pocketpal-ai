@@ -3,12 +3,16 @@ import {makeAutoObservable,runInAction} from 'mobx';
 import type {Pal} from '../../types/pal';
 import {defaults,clampTurns,type Modes} from './chatModes';
 import {normalizeApprovalMode,type ApprovalMode} from '../agent/ApprovalSession';
+import {clampThreshold,type MemoryStats} from '../agent/AgentMemory';
 const KEY='LocalAgent.chatModes.v1';
 class ModeStore {
   sessions:Record<string,Modes>={};
   draft:Modes|undefined=undefined;
   maxTurns=8;
   approvalMode:ApprovalMode='manual';
+  memoryEnabled=true;
+  memoryThreshold=75;
+  lastMemory:(MemoryStats&{folder:string;markdown:string})|undefined=undefined;
   ready=false;
   initialized:Promise<void>;
   constructor(){
@@ -26,6 +30,8 @@ class ModeStore {
         }
         this.maxTurns=clampTurns(data.maxTurns);
         this.approvalMode=normalizeApprovalMode(data.approvalMode);
+        this.memoryEnabled=data.memoryEnabled!==false;
+        this.memoryThreshold=clampThreshold(data.memoryThreshold);
       });
     }catch{}finally{runInAction(()=>{this.ready=true;});}
   }
@@ -41,6 +47,9 @@ class ModeStore {
   resetDraft(){this.draft=undefined;}
   setMaxTurns(n:number){if(this.ready){this.maxTurns=clampTurns(n);void this.save();}}
   setApprovalMode(mode:ApprovalMode){if(this.ready){this.approvalMode=mode;void this.save();}}
-  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode}));}catch(e){console.warn('Agent preferences not persisted',e);}}
+  setMemoryEnabled(value:boolean){if(this.ready){this.memoryEnabled=value;void this.save();}}
+  setMemoryThreshold(value:number){if(this.ready){this.memoryThreshold=clampThreshold(value);void this.save();}}
+  recordMemory(value:MemoryStats&{folder:string;markdown:string}){this.lastMemory=value;}
+  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode,memoryEnabled:this.memoryEnabled,memoryThreshold:this.memoryThreshold}));}catch(e){console.warn('Agent preferences not persisted',e);}}
 }
 export const agentModeStore=new ModeStore();

@@ -100,6 +100,10 @@ export const AssistantTurnFooter: React.FC<AssistantTurnFooterProps> = observer(
     if (ttft !== undefined) {
       timingParts.push(t(l10n.components.bubble.ttft, {value: ttft}));
     }
+    const memory=message.metadata?.contextCompaction;
+    const memoryCount=finiteNumber(memory?.count);
+    const before=finiteNumber(memory?.before),after=finiteNumber(memory?.after);
+    if(memoryCount!==undefined&&before!==undefined&&after!==undefined)timingParts.push('Сжатие ×'+memoryCount+': '+before+' → '+after+' ток.');
     const fullTimingsString = timingParts.join(', ');
     const showTimings = Boolean(timings && fullTimingsString);
 

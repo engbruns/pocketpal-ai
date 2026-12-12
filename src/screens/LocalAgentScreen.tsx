@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {Alert,ScrollView,StyleSheet,View} from 'react-native';
-import {Button,Card,Text,TextInput,List,RadioButton} from 'react-native-paper';
+import {Button,Card,Text,TextInput,List,RadioButton,Switch} from 'react-native-paper';
 import {observer} from 'mobx-react';
 import {useTheme} from '../hooks';
 import {modelStore} from '../store';
@@ -57,6 +57,14 @@ export const LocalAgentScreen=observer(()=>{
      </RadioButton.Group>
      <Text variant="bodySmall">{agentModeStore.approvalMode==='manual'?'Запрос разрешения перед изменениями.':agentModeStore.approvalMode==='auto'?'Новые файлы и папки во внутренней директории — автоматически. Замена файлов требует разрешения.':'Создание и замена файлов во внутренней директории — автоматически, с резервной копией. Режим сбрасывается после перезапуска.'}</Text>
      <Text variant="bodySmall">Для поиска и чтения страниц можно выдать разрешение до конца задачи. Python и внешние изменения требуют индивидуального подтверждения.</Text>
+   </Card.Content></Card>
+   {section('ПАМЯТЬ АГЕНТА')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <View style={styles.counter}><Text variant="titleMedium" style={{flex:1}}>Автоматическое сжатие</Text><Switch value={agentModeStore.memoryEnabled} disabled={locked||!agentModeStore.ready} onValueChange={v=>agentModeStore.setMemoryEnabled(v)}/></View>
+     <Text variant="bodySmall">Сохраняет исходную задачу и полный архив, затем освобождает контекст локальной текстовой модели. Архив остаётся внутри приложения.</Text>
+     <View style={styles.counter}><Button disabled={locked||!agentModeStore.ready||!agentModeStore.memoryEnabled||agentModeStore.memoryThreshold<=60} onPress={()=>agentModeStore.setMemoryThreshold(agentModeStore.memoryThreshold-5)}>−</Button><Text variant="headlineSmall">{agentModeStore.memoryThreshold}%</Text><Button disabled={locked||!agentModeStore.ready||!agentModeStore.memoryEnabled||agentModeStore.memoryThreshold>=85} onPress={()=>agentModeStore.setMemoryThreshold(agentModeStore.memoryThreshold+5)}>+</Button></View>
+     <Text variant="bodySmall">Порог запуска; резерв для следующего ответа может снизить фактический порог.</Text>
+     {agentModeStore.lastMemory?<List.Accordion title="Последнее сжатие" description={agentModeStore.lastMemory.before+' → '+agentModeStore.lastMemory.after+' токенов'}><View style={styles.detail}><Text selectable variant="bodySmall">{agentModeStore.lastMemory.folder}</Text><Text selectable variant="bodySmall">{agentModeStore.lastMemory.markdown}</Text></View></List.Accordion>:<Text variant="bodySmall">Сжатий в этом запуске приложения пока нет.</Text>}
    </Card.Content></Card>
    {section('ИНСТРУМЕНТЫ')}
    <Card mode="outlined">

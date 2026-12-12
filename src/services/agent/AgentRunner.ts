@@ -268,6 +268,7 @@ export async function* runAgent(
     maxTurns = DEFAULT_MAX_TURNS,
     signal,
     executionPolicy,
+    memory,
   } = options;
   const policy = executionPolicy ? new ExecutionPolicy() : undefined;
 
@@ -336,9 +337,26 @@ export async function* runAgent(
       const activeTools = policy
         ? (initialParams.tools as ToolDefinition[] | undefined)?.filter(tool => activeNames.includes(tool.function.name))
         : initialParams.tools;
-      const turnParams: ApiCompletionParams = isForcedFinal
+      let turnParams: ApiCompletionParams = isForcedFinal
         ? {...initialParams, messages, tools: undefined}
         : policy ? {...initialParams, messages, tools: activeTools?.length ? activeTools : undefined} : {...initialParams, messages};
+
+      if(memory){
+        const compacted=await memory.compact(turnParams,async params=>{
+          const pending=engine.completion(params);
+          unsettledCompletion=pending.then(()=>{},()=>{});
+          try{return await pending;}finally{unsettledCompletion=null;}
+        },signal);
+        if(signal?.aborted){yield {type:'step_finished',turn,toolCalls:undefined};break;}
+        if(compacted){
+          messages=compacted;
+          if(isForcedFinal){
+            const last=messages[messages.length-1];
+            messages=[...messages.slice(0,-1),{...last,content:String(last.content)+'\nNo further tool calls are allowed. Give a final report with verified results and limitations.'}];
+          }
+          turnParams={...turnParams,messages};
+        }
+      }
 
       // Track engine failure separately so we can fully await the
       // promise (no unhandled rejection) before yielding the
@@ -543,6 +561,8 @@ export async function* runAgent(
         break;
       }
 
+      memory?.observe(calls,outcomes,finishedResult);
+
       if (policy?.denied) {
         // A deterministic closing message, not another model call that could ask for permission again.
         turn += 1;
@@ -570,7 +590,7 @@ export async function* runAgent(
         finishedResult.content ?? '',
         calls,
         outcomes,
-        finishedResult.reasoning_content,
+        policy ? undefined : finishedResult.reasoning_content,
       );
       turn += 1;
 

@@ -113,5 +113,6 @@ export interface AgentRunOptions {
   maxTurns?: number;
   /** Local Agent: serialize calls, enforce denials and suppress failed repetitions. */
   executionPolicy?: {deniedMessage: string};
+  memory?: import('./AgentMemory').AgentMemory;
   signal?: AbortSignal;
 }

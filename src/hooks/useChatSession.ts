@@ -5,6 +5,8 @@ import {AccessibilityInfo} from 'react-native';
 import {toJS} from 'mobx';
 import {reviewWebRequest} from '../services/localAgent/tools';
 import {ApprovalSession} from '../services/agent/ApprovalSession';
+import {AgentMemory} from '../services/agent/AgentMemory';
+import {saveMemoryCheckpoint} from '../services/localAgent/memoryStorage';
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {allowedTools,WEB_NAMES} from '../services/localAgent/chatModes';
 import type {JinjaFormattedChatResult} from 'llama.rn';
@@ -868,9 +870,34 @@ export const useChatSession = (
     // defeating marker detection. Failure is non-fatal: we fall back
     // to `[]` and let `tool_call_started` drive the UX flip (one beat
     // later) instead of `marker_seen`.
+    const localDevRun = modes.agent || modes.web;
+    const context = modelStore.context;
+    const contextLength=modelStore.activeModelCaps.effectiveContextLength;
+    const memoryEnabled=localDevRun&&local&&!!context&&!hasImages&&agentModeStore.memoryEnabled&&typeof contextLength==='number'&&contextLength>=512&&(cleanCompletionParams.messages??[]).every(m=>!Array.isArray(m.content));
+    const memory=memoryEnabled?new AgentMemory(cleanCompletionParams.messages??[],{
+      contextLength:contextLength!,
+      threshold:agentModeStore.memoryThreshold,
+      measure:async params=>{
+        const formatted=await context!.getFormattedChat(params.messages??[],params.chat_template||params.chatTemplate,{
+          jinja:params.jinja,tools:params.tools,parallel_tool_calls:params.parallel_tool_calls,tool_choice:params.tool_choice,response_format:params.response_format,
+          enable_thinking:params.enable_thinking,reasoning_format:params.reasoning_format,add_generation_prompt:params.add_generation_prompt,now:params.now,chat_template_kwargs:params.chat_template_kwargs,force_pure_content:params.force_pure_content,
+        });
+        if(!formatted.prompt)throw new Error('Cannot measure formatted context.');
+        const tokens=await context!.tokenize(formatted.prompt);
+        return tokens.tokens.length;
+      },
+      save:async checkpoint=>{
+        const folder=await saveMemoryCheckpoint(messageInfo.id,checkpoint);
+        agentModeStore.recordMemory({...checkpoint.stats,folder,markdown:checkpoint.markdown});
+        NativeDevCenter?.record('context compacted before='+checkpoint.stats.before+' after='+checkpoint.stats.after);
+      },
+    }):undefined;
+    if(memory){
+      palTalents.push(memory.name);
+      cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),memory.toToolDefinition()];
+    }
     const tools =
       (cleanCompletionParams.tools as ToolDefinition[] | undefined) ?? [];
-    const localDevRun = modes.agent || modes.web;
     if (localDevRun) NativeDevCenter?.record('run tools=' + tools.length + ' allowed=' + palTalents.length);
     const tts: TtsRunState = {
       enabled: ttsStore.streamsReplies,
@@ -915,10 +942,11 @@ export const useChatSession = (
         initialParams: cleanCompletionParams as ApiCompletionParams,
         allowedTalentNames: palTalents,
         maxTurns,
+        memory,
         executionPolicy: localDevRun ? {deniedMessage: uiStore.language === 'ru' ? 'Операция отменена по вашему отказу. Дальнейшие действия по этой задаче остановлены. Ранее выполненные операции не отменены.' : 'Operation declined. No further actions will be performed for this task. Earlier completed operations were not undone.'} : undefined,
         talentLookup: name => {
           if(!palTalents.includes(name))return undefined;
-          const handler=talentRegistry.get(name);
+          const handler=name===memory?.name?memory:talentRegistry.get(name);
           if(!handler)return undefined;
           const selected=WEB_NAMES.includes(name)?reviewWebRequest(handler):handler;
           return localDevRun ? {
@@ -1015,6 +1043,9 @@ export const useChatSession = (
           lastYieldTs = performance.now();
         }
 
+        if(event.type==='run_finished'&&memory?.lastStats){
+          await chatSessionStore.updateMessage(messageInfo.id,messageInfo.sessionId,{metadata:{contextCompaction:memory.lastStats}});
+        }
         if (event.type === 'run_failed') {
           throw event.error;
         }

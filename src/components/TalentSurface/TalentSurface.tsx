@@ -1,4 +1,6 @@
 import React from 'react';
+import {Pressable,View} from 'react-native';
+import {Text} from 'react-native-paper';
 
 import {talentUIRegistry} from '../../services/talents/TalentUIRegistry';
 import {registerDefaultTalentUIs} from '../../services/talents/registerTalentUIs';
@@ -33,6 +35,16 @@ interface TalentSurfaceProps {
   step?: AgentStep;
 }
 
+const ToolDetails=({args,result}:{args:string;result:string})=>{
+  const [open,setOpen]=React.useState(false);
+  return <View style={{marginVertical:3}}>
+    <Pressable onPress={()=>setOpen(!open)} accessibilityRole="button" accessibilityState={{expanded:open}}>
+      <Text variant="labelSmall">{open?'Скрыть детали':'Аргументы и результат'} {open?'▴':'▾'}</Text>
+    </Pressable>
+    {open&&<View style={{padding:8,gap:6}}><Text variant="labelSmall">Аргументы</Text><Text selectable variant="bodySmall">{args}</Text><Text variant="labelSmall">Результат</Text><Text selectable variant="bodySmall">{result}</Text></View>}
+  </View>;
+};
+
 export const TalentSurface: React.FC<TalentSurfaceProps> = ({step}) => {
   const calls = step?.toolCalls;
   if (!calls || calls.length === 0) {
@@ -51,6 +63,7 @@ export const TalentSurface: React.FC<TalentSurfaceProps> = ({step}) => {
       continue;
     }
 
+    const detail=(name.startsWith('local_')||name==='web_search'||name==='read_url')?<ToolDetails args={call.function.arguments} result={outcome.responseContent}/>:null;
     // 1. Error outcome — subtle inline error block.
     if (outcome.result.type === 'error') {
       rendered.push(
@@ -59,6 +72,7 @@ export const TalentSurface: React.FC<TalentSurfaceProps> = ({step}) => {
             toolName={name}
             errorMessage={outcome.result.errorMessage}
           />
+          {detail}
         </React.Fragment>,
       );
       continue;
@@ -77,6 +91,7 @@ export const TalentSurface: React.FC<TalentSurfaceProps> = ({step}) => {
           <React.Fragment key={call.id}>
             {node}
             {call.metrics && <ToolMetricsFooter metrics={call.metrics} />}
+            {detail}
           </React.Fragment>,
         );
         continue;
@@ -89,6 +104,7 @@ export const TalentSurface: React.FC<TalentSurfaceProps> = ({step}) => {
     rendered.push(
       <React.Fragment key={call.id}>
         <ToolUsedChip toolName={name} metrics={call.metrics} />
+        {detail}
       </React.Fragment>,
     );
   }
