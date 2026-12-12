@@ -13,6 +13,7 @@ import {clearMemoryArchive} from '../services/localAgent/memoryStorage';
 import {listRunJournals,clearRunJournals,type RunSummary} from '../services/localAgent/runJournal';
 import {listSkills,importSkill,setSkillEnabled,removeSkill} from '../services/localAgent/skillStorage';
 import {parseSkill,type StoredSkill} from '../services/agent/Skills';
+import {getMcpConfig,saveMcpConfig,removeMcpConfig} from '../services/localAgent/mcpStorage';
 import NativeLocalTerminal from '../specs/NativeLocalTerminal';
 type SharedRoot={id:string;name:string;available:boolean;write:boolean};
 export const LocalAgentScreen=observer(()=>{
@@ -29,11 +30,14 @@ export const LocalAgentScreen=observer(()=>{
  const [runs,setRuns]=useState<RunSummary[]>([]);
  const [skills,setSkills]=useState<StoredSkill[]>([]);
  const [skillText,setSkillText]=useState('');
+ const [mcpUrl,setMcpUrl]=useState('');
+ const [mcpToken,setMcpToken]=useState('');
+ const [mcpEnabled,setMcpEnabled]=useState(false);
  const locked=busy||modelStore.isGenerationBusy;
  const refreshRoots=async()=>{if(NativeLocalTerminal){const result=JSON.parse(await NativeLocalTerminal.listWorkspaces());setRoots(result.roots??[]);}};
  const refreshRuns=async()=>setRuns(await listRunJournals());
  const refreshSkills=async()=>setSkills(await listSkills());
- useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));void refreshRoots().catch(()=>{});void refreshRuns().catch(()=>{});void refreshSkills().catch(()=>{});},[]);
+ useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));void refreshRoots().catch(()=>{});void refreshRuns().catch(()=>{});void refreshSkills().catch(()=>{});void getMcpConfig().then(c=>{if(c){setMcpUrl(c.url);setMcpEnabled(c.enabled);}}).catch(()=>{});},[]);
  const report=(e:unknown)=>Alert.alert('Агент',e instanceof Error?e.message:String(e));
  const nativeAction=async(action:()=>Promise<unknown>)=>{setBusy(true);try{await action();}catch(e){report(e);}finally{setBusy(false);}};
  const chooseRoot=()=>void nativeAction(async()=>{if(!NativeLocalTerminal)throw new Error('Native workspace unavailable');await NativeLocalTerminal.pickWorkspace();await refreshRoots();});
@@ -101,6 +105,17 @@ export const LocalAgentScreen=observer(()=>{
        {serverStore.userSelectedModels.map(m=>{const key=m.serverId+'/'+m.remoteModelId;const server=serverStore.servers.find(s=>s.id===m.serverId);return server?<RadioButton.Item key={key} label={server.name+' / '+m.remoteModelId} value={'remote:'+key} disabled={locked}/>:null;})}
      </RadioButton.Group>
      <Text variant="bodySmall">Дополнительные серверы и API-ключи настраиваются в существующем меню моделей PocketPal.</Text>
+   </Card.Content></Card>
+   {section('MCP')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Подключаемый сервер инструментов</Text>
+     <Text variant="bodySmall">Экспериментальный Streamable HTTP 2025-11-25 / 2025-03-26, JSON или конечный SSE-ответ. HTTPS или локальный loopback. Не подключается автоматически; каждый сетевой вызов требует согласия. Ключ хранится в Keychain.</Text>
+     <TextInput label="URL MCP" mode="outlined" autoCapitalize="none" autoCorrect={false} value={mcpUrl} onChangeText={setMcpUrl} editable={!locked}/>
+     <TextInput label="Bearer (необязательно; пустое поле сохраняет текущий ключ для прежнего URL)" mode="outlined" secureTextEntry value={mcpToken} onChangeText={setMcpToken} editable={!locked}/>
+     <Text variant="bodySmall">{mcpEnabled?'Сохранённая конфигурация включена':'Выключено'}</Text>
+     <Button disabled={locked||!mcpUrl.trim()} onPress={()=>Alert.alert('Доверять этому MCP-серверу?',mcpUrl+'\nСервер будет доступен локальному агенту. Каждый вызов подтверждается отдельно.',[{text:'Отмена',style:'cancel'},{text:'Сохранить и включить',onPress:()=>void nativeAction(async()=>{await saveMcpConfig(mcpUrl,mcpToken,true);setMcpToken('');setMcpEnabled(true);})}])}>Сохранить и включить</Button>
+     <Button disabled={locked||!mcpUrl.trim()} onPress={()=>void nativeAction(async()=>{await saveMcpConfig(mcpUrl,mcpToken,false);setMcpToken('');setMcpEnabled(false);})}>Сохранить выключенным</Button>
+     <Button disabled={locked} onPress={()=>void nativeAction(async()=>{await removeMcpConfig();setMcpUrl('');setMcpToken('');setMcpEnabled(false);})}>Удалить сервер и ключ</Button>
    </Card.Content></Card>
    {section('SKILLS И HOOKS')}
    <Card mode="outlined"><Card.Content style={styles.gap}>

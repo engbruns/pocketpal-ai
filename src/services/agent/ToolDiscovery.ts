@@ -17,6 +17,7 @@ const tags:Record<string,string>={
   local_skills:'скилл инструкция навыки методика skill instructions procedure',
   local_evidence:'проверка доказательства результат хеш verify evidence receipt hash',
   local_consult:'планировщик рецензент субагент консультация planner reviewer consult second opinion',
+  local_mcp:'mcp сервер подключаемый внешний инструмент connector server remote tool',
 };
 const words=(s:string)=>(s.toLowerCase().replace(/ё/g,'е').match(/[\p{L}\p{N}_]+/gu)??[]).filter(w=>w.length>=2);
 const similarity=(a:string,b:string)=>a===b?3:(a.length>=4&&b.length>=4&&a.slice(0,4)===b.slice(0,4)?1:0);
