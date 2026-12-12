@@ -68,3 +68,38 @@ describe('MYRMECOLOGY-002 — phone follow-up, explicit web mode',()=>{
     expect(SearchGuard.from(messages('Найди кто такой Захаров и создай файл'))).toBeUndefined();
   });
 });
+
+
+describe('MYRMECOLOGY-003 — alpha T04 phone regression',()=>{
+  it('uses the book clue immediately, preserves surname in both queries and rejects surname-free hits',()=>{
+    const g=SearchGuard.from(messages(
+      'Найди кто такой Длусский, он мирмеколог',
+      'Найди кто такой А. А. Захаров и чем он известен в мирмекологии.',
+      'Подсказка, это автор книги муравей семья колония'))!;
+    expect(g.nextQuery()).toBe('А. А. Захаров муравей семья колония');
+    g.observe(hit('Муравей, семья, колония','Книга о муравьях'));
+    expect(g.unresolved).toBe(true);
+    expect(g.nextQuery()).toBe('"Захаров" муравей семья колония');
+    g.observe(hit('Захаров А. А. Муравей, семья, колония','1978'));
+    expect(g.unresolved).toBe(false);
+  });
+  it('does not pass unrelated surname hits or mistake initials for the subject',()=>{
+    const g=SearchGuard.from(messages('Найди кто такой А. А. Захаров и чем он известен в мирмекологии.'))!;
+    expect(g.nextQuery()).toBe('А. А. Захаров мирмекологии');
+    g.observe(hit('А. А. Захаров — эпидемиолог','Микробиология'));
+    expect(g.unresolved).toBe(true);
+    expect(g.nextQuery()).toBe('"Захаров" мирмекологии');
+  });
+  it('applies the same rules to unrelated authors without a built-in person catalogue',()=>{
+    const g=SearchGuard.from(messages('Найди кто такой Б. В. Иванов в геологии','Подсказка: автор книги камни реки горы'))!;
+    expect(g.nextQuery()).toBe('Б. В. Иванов камни реки горы');
+    g.observe(hit('Камни реки горы','Геология'));
+    expect(g.unresolved).toBe(true);
+    expect(g.nextQuery()).toBe('"Иванов" камни реки горы');
+  });
+  it('keeps bounded alternate query terms on a long explicit search',()=>{
+    const g=SearchGuard.from(messages('Найди кто такой А. А. Захаров в мирмекологии экологии энтомологии'))!;
+    g.observe(hit('Other'));
+    expect(g.nextQuery()).toBe('"Захаров" мирмекологии экологии энтомологии');
+  });
+});
