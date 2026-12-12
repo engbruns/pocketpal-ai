@@ -7,6 +7,7 @@ import {reviewWebRequest} from '../services/localAgent/tools';
 import {ApprovalSession} from '../services/agent/ApprovalSession';
 import {AgentMemory} from '../services/agent/AgentMemory';
 import {saveMemoryCheckpoint} from '../services/localAgent/memoryStorage';
+import {RunJournal} from '../services/localAgent/runJournal';
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {allowedTools,WEB_NAMES} from '../services/localAgent/chatModes';
 import type {JinjaFormattedChatResult} from 'llama.rn';
@@ -936,6 +937,7 @@ export const useChatSession = (
 
     let undone: UndoneSend | undefined;
     const approval = new ApprovalSession(agentModeStore.approvalMode);
+    const journal=localDevRun?new RunJournal(messageInfo.id):undefined;
     try {
       const events = runAgent({
         engine,
@@ -981,6 +983,7 @@ export const useChatSession = (
       const TOOL_TOKEN_BUCKET = 10;
 
       for await (const event of events) {
+        if(journal&&event.type!=='token'&&event.type!=='marker_seen'&&event.type!=='step_started')await journal.record(event,lease.signal.aborted);
         if (localDevRun) {
           if (event.type === 'step_finished') NativeDevCenter?.record('step=' + event.turn + ' calls=' + (event.toolCalls?.length ?? 0));
           else if (event.type === 'tool_call_finished') NativeDevCenter?.record('tool=' + event.outcome.toolName + ' result=' + event.outcome.result.type);
@@ -1053,6 +1056,7 @@ export const useChatSession = (
         }
       }
     } catch (error) {
+      try{await journal?.finish(lease.signal.aborted?'cancelled':'failed');}catch(journalError){console.warn('Run journal terminal receipt unavailable',journalError);}
       console.error('Completion error:', error);
       vtrace('run.error', {aborted: lease.signal.aborted});
       // Send stays blocked until an undone turn's rows are gone.

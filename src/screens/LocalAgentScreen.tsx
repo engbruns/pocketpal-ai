@@ -9,6 +9,7 @@ import {agentModeStore} from '../services/localAgent/modeStore';
 import {RUNTIME_VERSION} from '../services/localAgent/chatModes';
 import type {ApprovalMode} from '../services/agent/ApprovalSession';
 import {clearMemoryArchive} from '../services/localAgent/memoryStorage';
+import {listRunJournals,clearRunJournals,type RunSummary} from '../services/localAgent/runJournal';
 import NativeLocalTerminal from '../specs/NativeLocalTerminal';
 type SharedRoot={id:string;name:string;available:boolean;write:boolean};
 export const LocalAgentScreen=observer(()=>{
@@ -20,9 +21,11 @@ export const LocalAgentScreen=observer(()=>{
  const [output,setOutput]=useState('');
  const [roots,setRoots]=useState<SharedRoot[]>([]);
  const [externalOutput,setExternalOutput]=useState('');
+ const [runs,setRuns]=useState<RunSummary[]>([]);
  const locked=busy||modelStore.isGenerationBusy;
  const refreshRoots=async()=>{if(NativeLocalTerminal){const result=JSON.parse(await NativeLocalTerminal.listWorkspaces());setRoots(result.roots??[]);}};
- useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));void refreshRoots().catch(()=>{});},[]);
+ const refreshRuns=async()=>setRuns(await listRunJournals());
+ useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));void refreshRoots().catch(()=>{});void refreshRuns().catch(()=>{});},[]);
  const report=(e:unknown)=>Alert.alert('Агент',e instanceof Error?e.message:String(e));
  const nativeAction=async(action:()=>Promise<unknown>)=>{setBusy(true);try{await action();}catch(e){report(e);}finally{setBusy(false);}};
  const chooseRoot=()=>void nativeAction(async()=>{if(!NativeLocalTerminal)throw new Error('Native workspace unavailable');await NativeLocalTerminal.pickWorkspace();await refreshRoots();});
@@ -79,6 +82,14 @@ export const LocalAgentScreen=observer(()=>{
      <Text variant="bodySmall">Порог запуска; резерв для следующего ответа может снизить фактический порог.</Text>
      <Button disabled={locked} onPress={forgetMemory}>Очистить архив памяти</Button>
      {agentModeStore.lastMemory?<List.Accordion title="Последнее сжатие" description={agentModeStore.lastMemory.before+' → '+agentModeStore.lastMemory.after+' токенов'}><View style={styles.detail}><Text selectable variant="bodySmall">{agentModeStore.lastMemory.folder}</Text><Text selectable variant="bodySmall">{agentModeStore.lastMemory.markdown}</Text></View></List.Accordion>:<Text variant="bodySmall">Сжатий в этом запуске приложения пока нет.</Text>}
+   </Card.Content></Card>
+   {section('ЖУРНАЛ ЗАПУСКОВ')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Последние задачи</Text>
+     <Text variant="bodySmall">Фиксируются только статусы и имена инструментов, без аргументов и текста чата. Незавершённые операции не воспроизводятся автоматически.</Text>
+     {runs.slice(0,8).map(run=><View key={run.id} style={styles.detail}><Text>{run.started?new Date(run.started).toLocaleString():'Дата неизвестна'}</Text><Text variant="bodySmall">{({unfinished:'Не завершён или активен',returned:'Ответ получен (не проверка задачи)',budget:'Лимит шагов',blocked:'Остановлен отказом',cancelled:'Отменён',failed:'Ошибка',unknown:'Неизвестный результат — требуется проверка'} as const)[run.status]}</Text><Text variant="bodySmall">Вызовы: {run.calls}, без результата: {run.pending}, ошибки: {run.errors}</Text></View>)}
+     <Button disabled={locked} onPress={()=>void nativeAction(refreshRuns)}>Обновить журнал</Button>
+     <Button disabled={locked||runs.length===0} onPress={()=>Alert.alert('Очистить журнал?','История чатов и файлы не удаляются.',[{text:'Отмена',style:'cancel'},{text:'Очистить',style:'destructive',onPress:()=>void nativeAction(async()=>{if(modelStore.isGenerationBusy)return;await clearRunJournals();await refreshRuns();})}])}>Очистить журнал</Button>
    </Card.Content></Card>
    {section('ИНСТРУМЕНТЫ')}
    <Card mode="outlined">
