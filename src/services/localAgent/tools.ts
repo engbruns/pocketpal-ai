@@ -164,8 +164,8 @@ const settings: Record<string, string> = {
 export class SharedWorkspaceEngine implements TalentEngine {
   readonly name='local_shared_workspace';
   toToolDefinition(){
-    return schema(this.name,'List user-selected Android document-tree roots, list/stat/read text files or create a new file/folder in a selected root. No overwrite/delete/move. SAF roots are not shell paths.',
-      {action:enumArg(['roots','list','stat','read','mkdir','write_new']),root_id:text,path:text,content:text});
+    return schema(this.name,'Use user-selected Android document-tree roots. List/stat/read text, create new files/folders, stream hash/copy/rename/move regular files without overwrite or deletion. Batch rename via dry run, paged preview, approved apply. SAF paths are not shell paths.',
+      {action:enumArg(['roots','list','stat','read','mkdir','write_new','hash','copy','rename','move','batch_plan','batch_preview','batch_apply']),root_id:text,path:text,content:text,destination:text,prefix:text,sort:enumArg(['modified','name']),filter:enumArg(['images','all_files']),start:{type:'integer'},digits:{type:'integer'},plan_id:text,offset:{type:'integer'}});
   }
   execute(args:Record<string,unknown>,ctx?:TalentExecuteContext){
     return serial(async()=>{
@@ -173,19 +173,33 @@ export class SharedWorkspaceEngine implements TalentEngine {
       if(!NativeLocalTerminal)throw new Error('Native workspace unavailable');
       if(args.action==='roots')return ok(JSON.parse(await NativeLocalTerminal.listWorkspaces()));
       const action=String(args.action??'');
-      if(!['list','stat','read','mkdir','write_new'].includes(action))throw new Error('Unsupported workspace action');
+      if(!['list','stat','read','mkdir','write_new','hash','copy','rename','move','batch_plan','batch_preview','batch_apply'].includes(action))throw new Error('Unsupported workspace action');
       const root=String(args.root_id??'');
       if(!/^[a-f0-9-]{36}$/.test(root))throw new Error('Choose a root id returned by roots');
-      const path=workspacePath(args.path===''?'.':args.path,action==='list'||action==='stat');
-      const content=action==='write_new'?args.content:'';
+      const path=workspacePath(args.path===''?'.':args.path,['list','stat','batch_plan','batch_preview','batch_apply'].includes(action));
+      let content:unknown=action==='write_new'?args.content:'';
+      if(['copy','rename','move'].includes(action))content=JSON.stringify({destination:workspacePath(args.destination)});
+      if(action==='batch_plan')content=JSON.stringify({prefix:args.prefix,start:args.start,digits:args.digits,sort:args.sort,filter:args.filter});
+      if(action==='batch_preview'||action==='batch_apply')content=JSON.stringify({plan_id:args.plan_id,offset:args.offset});
       if(typeof content!=='string'||size(content)>8000)throw new Error('Text up to 8 KB');
       if(action==='mkdir'||action==='write_new'){
         await confirm('Создать документ в подключённой папке?',root+' / '+path+'\n\n'+content,ctx?.signal,ctx?.approval,'external.write');
       }
+      if(['copy','rename','move'].includes(action))await confirm('Выполнить операцию с файлом?',action+'\n'+root+' / '+path+' → '+String(args.destination)+'\nБез перезаписи; сверка SHA-256.',ctx?.signal,ctx?.approval,'external.write');
+      if(action==='batch_apply'){
+        const plan=JSON.parse(await NativeLocalTerminal.workspaceOp(root,'batch_preview',path,JSON.stringify({plan_id:args.plan_id,offset:0})));
+        await confirm('Применить план переименования?',root+' / '+path+'\nФайлов: '+plan.count+', изменится: '+plan.changed+'\n'+JSON.stringify(plan.entries.slice(0,5))+'\nПолный план доступен в batch_preview. При сбое — журнал и попытка восстановления.',ctx?.signal,ctx?.approval,'external.write');
+      }
       check(ctx?.signal);
-      const result=await NativeLocalTerminal.workspaceOp(root,action,path,content);
-      check(ctx?.signal);
-      return ok(JSON.parse(result));
+      const stop=()=>{void NativeLocalTerminal?.cancelWorkspace().catch(()=>{});};
+      ctx?.signal.addEventListener('abort',stop,{once:true});
+      try{
+        const result=JSON.parse(await NativeLocalTerminal.workspaceOp(root,action,path,content));
+        if(result.status==='unknown')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Workspace effect unknown; inspect before retrying.',errorCode:'external_unknown'};
+        if(result.status==='failed')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Workspace operation failed; review rollback receipt.'};
+        check(ctx?.signal);
+        return ok(result);
+      }finally{ctx?.signal.removeEventListener('abort',stop);}
     });
   }
 }

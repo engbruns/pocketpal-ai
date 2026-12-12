@@ -6,6 +6,7 @@ export interface Spec extends TurboModule {
   pickWorkspace(): Promise<string>;
   revokeWorkspace(id: string): Promise<string>;
   workspaceOp(id: string, action: string, path: string, content: string): Promise<string>;
+  cancelWorkspace(): Promise<string>;
   deviceInventory(kind: string, filter: string): Promise<string>;
   launchApp(packageName: string): Promise<string>;
   termuxStatus(): Promise<string>;

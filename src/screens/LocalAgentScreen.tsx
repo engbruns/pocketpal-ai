@@ -123,7 +123,7 @@ export const LocalAgentScreen=observer(()=>{
    </Card>
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <Text variant="titleMedium">Подключённые папки (SAF)</Text>
-     <Text variant="bodySmall">Выберите папки через системный диалог. Чтение и создание новых документов; без замены, перемещения и удаления. Внешние записи подтверждаются отдельно.</Text>
+     <Text variant="bodySmall">Выберите папки через системный диалог. Чтение, создание, SHA-256, копирование и поддерживаемые провайдером перемещение/переименование. Пакетное переименование через предварительный план и журнал. Без перезаписи и удаления.</Text>
      {roots.map(root=><View key={root.id} style={styles.detail}><Text>{root.name}</Text><Text selectable variant="bodySmall">{root.id}</Text><Text variant="bodySmall">{!root.available?'Доступ потерян':root.write?'Чтение и создание':'Только чтение'}</Text><Button disabled={locked} onPress={()=>revokeRoot(root.id)}>Отключить</Button></View>)}
      <Button mode="contained" disabled={locked||!NativeLocalTerminal} onPress={chooseRoot}>Подключить папку</Button>
      <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(refreshRoots)}>Обновить список</Button>

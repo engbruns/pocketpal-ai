@@ -1248,6 +1248,7 @@ export const useChatSession = (
       stopsBeforeLease.current += 1;
     }
     NativeLocalTerminal?.disarmScreen().catch(()=>{});
+    NativeLocalTerminal?.cancelWorkspace().catch(()=>{});
     // Stop any in-flight TTS so buffered audio doesn't keep playing
     // after the user tapped Stop.
     ttsStore.stop('stop_press').catch(err => {
