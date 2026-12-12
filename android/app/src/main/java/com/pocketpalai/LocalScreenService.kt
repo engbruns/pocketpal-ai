@@ -58,7 +58,7 @@ class LocalScreenService : AccessibilityService() {
   private fun sensitive(n:AccessibilityNodeInfo):Boolean {
     if(n.isPassword)return true
     if(android.os.Build.VERSION.SDK_INT>=34 && n.isAccessibilityDataSensitive)return true
-    val labels=listOf(n.text,n.contentDescription,n.viewIdResourceName,n.hintText).joinToString(" ").lowercase()
+    val labels=listOf(n.text,n.contentDescription,n.viewIdResourceName,if(android.os.Build.VERSION.SDK_INT>=26)n.hintText else null).joinToString(" ").lowercase()
     // Refuse obvious authentication, payment or permission controls rather
     // than trying to automate them. Labels alone are not a security guarantee.
     return listOf("password","passcode","pin code","otp","cvv","card number","credit card","purchase","buy now","pay now","grant permission","allow permission","пароль","код подтверждения","номер карты","оплатить","разрешить доступ").any{labels.contains(it)}

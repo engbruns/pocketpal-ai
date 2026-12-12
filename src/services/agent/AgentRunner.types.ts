@@ -116,6 +116,7 @@ export interface AgentRunOptions {
   /** Keep a short schema list for local Agent mode. */
   toolDiscovery?: boolean;
   skills?: import('./Skills').SkillSession;
+  evidence?: import('./EffectLedger').EffectLedger;
   onHook?: (event:import('./Skills').HookEvent,count:number)=>void;
   /** Explicit web-only search preflight; never enables a disabled tool. */
   searchGuard?: boolean;

@@ -4,7 +4,7 @@ import DeviceInfo from 'react-native-device-info';
 import * as Keychain from 'react-native-keychain';
 import {Buffer} from 'buffer';
 import NativeLocalTerminal from '../../specs/NativeLocalTerminal';
-import type {TalentEngine, TalentExecuteContext, TalentResult, ToolDefinition} from '../talents/types';
+import type {TalentEngine, TalentExecuteContext, TalentResult, ToolDefinition, EffectEvidence} from '../talents/types';
 import {wrapUntrusted} from '../talents/untrustedContent';
 import {workspacePath} from './path';
 import type {ApprovalSession, ApprovalScope} from '../agent/ApprovalSession';
@@ -14,7 +14,7 @@ export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 
 export const isLocalTool = (name: string) => (TOOL_NAMES as readonly string[]).includes(name);
 const KEY = 'local_agent_bridge';
 const size = (s: string) => Buffer.byteLength(s, 'utf8');
-const ok = (data: unknown): TalentResult => ({type: 'text', summary: wrapUntrusted(JSON.stringify(data))});
+const ok = (data: unknown,evidence?:EffectEvidence): TalentResult => ({type: 'text', summary: wrapUntrusted(JSON.stringify(data)),...(evidence?{evidence}:{})});
 class UserDeclined extends Error {
   constructor(readonly code:'user_declined'|'method_declined'='user_declined') {
     super(code==='method_declined'
@@ -113,6 +113,10 @@ async function workspace(args: Record<string, unknown>, ctx?: TalentExecuteConte
       return {entries: entries.slice(0, 80).map(x => x.name + (x.isDirectory() ? '/' : '')), truncated: entries.length > 80};
     }
     case 'read': return {path: rel, content: await read(path)};
+    case 'hash': {
+      if(!(await FS.stat(path)).isFile())throw Error('Expected regular file');
+      return {path:rel,sha256:await FS.hash(path,'sha256')};
+    }
     case 'mkdir':
       await confirm('Создать папку?', rel, signal,ctx?.approval,'workspace.mkdir');
       check(signal);
@@ -131,7 +135,7 @@ async function workspace(args: Record<string, unknown>, ctx?: TalentExecuteConte
       check(signal);
       await FS.writeFile(path, content, 'utf8');
       if (await read(path) !== content) throw new Error('Write verification failed. Backup: ' + backup);
-      return {written: rel, bytes: size(content), backup, verified: true};
+      return {written: rel, bytes: size(content), backup, verified: true,sha256:await FS.hash(path,'sha256')};
     }
     default: throw new Error('Unsupported workspace action.');
   }
@@ -149,11 +153,16 @@ export function reviewWebRequest(handler:TalentEngine):TalentEngine {
 export class WorkspaceEngine implements TalentEngine {
   readonly name = 'local_workspace';
   toToolDefinition() {
-    return schema(this.name, 'List, find, read, write and create folders in private app workspace. Relative paths only. Writes follow user approval policy and keep a backup. Find by basename if a file moved.',
-      {action: enumArg(['list','find','read','write','mkdir']), path: text, name: text, content: text});
+    return schema(this.name, 'List, find, read, hash, write and create folders in private app workspace. Relative paths only. Writes follow user approval policy and keep a backup. Find by basename if a file moved.',
+      {action: enumArg(['list','find','read','write','mkdir','hash']), path: text, name: text, content: text});
   }
   execute(args: Record<string, unknown>, ctx?: TalentExecuteContext) {
-    return serial(async () => ok(await workspace(args, ctx)));
+    return serial(async () => {
+      const data=await workspace(args,ctx) as Record<string,unknown>;
+      const action=String(args.action);
+      const verified=data.verified===true||action==='hash'&&typeof data.sha256==='string';
+      return ok(data,verified&&typeof args.path==='string'?{scope:'private',target:args.path,operation:action,state:'verified',...(typeof data.sha256==='string'?{sha256:data.sha256}:{})}:undefined);
+    });
   }
 }
 const settings: Record<string, string> = {
@@ -198,7 +207,8 @@ export class SharedWorkspaceEngine implements TalentEngine {
         if(result.status==='unknown')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Workspace effect unknown; inspect before retrying.',errorCode:'external_unknown'};
         if(result.status==='failed')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Workspace operation failed; review rollback receipt.'};
         check(ctx?.signal);
-        return ok(result);
+        const verified=result.verified===true||action==='hash'&&typeof result.sha256==='string';
+        return ok(result,verified?{scope:'saf:'+root,target:typeof result.path==='string'?result.path:path,operation:action,state:'verified',...(typeof result.sha256==='string'?{sha256:result.sha256}:{})}:undefined);
       }finally{ctx?.signal.removeEventListener('abort',stop);}
     });
   }

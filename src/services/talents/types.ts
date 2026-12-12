@@ -17,9 +17,11 @@ export interface WebSearchResultItem {
  * `summary` is always present and is what gets fed back to the model as the
  * `{role: 'tool', content}` payload on subsequent turns.
  */
+export type EffectEvidence = {scope:string;target:string;operation:string;state:'verified'|'observed'|'unknown';sha256?:string};
+
 export type TalentResult =
   | {type: 'html'; html: string; title?: string; summary: string}
-  | {type: 'text'; summary: string; links?: string[]}
+  | {type: 'text'; summary: string; links?: string[]; evidence?:EffectEvidence}
   | {
       type: 'search';
       query: string;

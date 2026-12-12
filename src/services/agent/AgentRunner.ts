@@ -16,6 +16,7 @@ import type {
 import type {TalentResult, ToolDefinition} from '../talents/types';
 import {ExecutionPolicy, policyOutcome} from './ExecutionPolicy';
 import {SearchGuard} from './SearchGuard';
+import {parseToolArguments} from './ToolValidation';
 import {ToolDiscovery} from './ToolDiscovery';
 
 export const DEFAULT_MAX_TURNS = 5;
@@ -143,6 +144,7 @@ async function executeOne(
   allowedTalentNames: string[],
   talentLookup: (name: string) => ReturnType<AgentRunOptions['talentLookup']>,
   signal?: AbortSignal,
+  validate=false,
 ): Promise<AgentToolOutcome> {
   const fnName = call.function?.name ?? '';
   const callId = call.id;
@@ -172,9 +174,9 @@ async function executeOne(
 
   let parsedArgs: Record<string, unknown> = {};
   try {
-    parsedArgs = JSON.parse(call.function?.arguments || '{}');
-  } catch {
-    const summary = `Error: invalid JSON arguments for ${fnName}`;
+    parsedArgs = validate?parseToolArguments(call.function?.arguments||'{}',handler.toToolDefinition().function.parameters):JSON.parse(call.function?.arguments || '{}');
+  } catch (error) {
+    const summary = `Error: invalid JSON arguments for ${fnName}`+(validate&&error instanceof Error?': '+error.message:'');
     const result: TalentResult = {
       type: 'error',
       summary,
@@ -273,6 +275,7 @@ export async function* runAgent(
     searchGuard,
     toolDiscovery,
     skills,
+    evidence,
     onHook,
     memory,
   } = options;
@@ -524,7 +527,18 @@ export async function* runAgent(
       }
 
       if (!calls || calls.length === 0) {
-        // No tools requested — final answer landed.
+        // Do not mistake a final model utterance for checked execution.
+        // Add an explicit caveat for unresolved effects without replaying them.
+        const note=evidence?.note();
+        if(note){
+          turn+=1;
+          const russian=/[А-Яа-яЁё]/.test(String((initialParams.messages??[]).filter(m=>m.role==='user').slice(-1)[0]?.content??''));
+          const caveat=russian?'Проверка результата: часть действий остаётся неподтверждённой или устарела. Проверьте фактическое состояние перед повтором.':'Verification: some effects remain unverified or stale. Inspect actual state before retrying.';
+          yield {type:'step_started',turn,isFollowUp:true};
+          yield {type:'token',delta:{content:caveat}};
+          yield {type:'step_finished',turn,toolCalls:undefined};
+          lastResult={...finishedResult,text:finishedResult.text+'\n\n'+caveat,content:finishedResult.content+'\n\n'+caveat};
+        }
         break;
       }
 
@@ -545,8 +559,9 @@ export async function* runAgent(
             const replay=policy.replayCompleted(call);
             if(replay){outcome=replay;}
             else {
-              outcome = await executeOne(call, activeNames, lookup, toolController.signal);
+              outcome = await executeOne(call, activeNames, lookup, toolController.signal,true);
               policy.observe(call, outcome);
+              evidence?.observe(call,outcome);
             }
           }
           const notes=[...(hook('after_tool',call.function.name)?.notes??[]),...(outcome.result.type==='error'?(hook('on_error',call.function.name)?.notes??[]):[])].slice(0,4);
@@ -650,6 +665,8 @@ export async function* runAgent(
         outcomes,
         policy ? undefined : finishedResult.reasoning_content,
       );
+      const evidenceNote=evidence?.note();
+      if(evidenceNote)messages=[...(messages??[]),{role:'user',content:'[Execution evidence reminder] '+evidenceNote} as NonNullable<ApiCompletionParams['messages']>[number]];
       turn += 1;
 
       suppressedRounds = suppressed === calls.length ? suppressedRounds + 1 : 0;
