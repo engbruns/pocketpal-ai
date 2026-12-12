@@ -23,6 +23,7 @@ export class EffectLedger implements TalentEngine {
       if(name==='local_android'&&action==='launch')return {scope:'screen',action};
       if(name==='local_screen'&&!['status','snapshot'].includes(action))return {scope:'screen',action};
       if(name==='local_mcp'&&action==='call')return {scope:'*',action};
+      if(name==='local_esp32'&&['compile','flash_recipe'].includes(action))return {scope:'*',action};
     }catch{}
     return undefined;
   }

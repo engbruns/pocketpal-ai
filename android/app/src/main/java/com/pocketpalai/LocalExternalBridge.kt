@@ -32,8 +32,10 @@ internal object LocalExternalBridge {
     JSONObject().put("installed",installed(context,TERMUX)).put("permission",
       context.checkSelfPermission(TERMUX_PERMISSION)==PackageManager.PERMISSION_GRANTED)
       .put("external_apps_configuration","not_probed").put("autopie_installed",installed(context,"com.autopi"))
-  fun runTermux(context: Context, language: String, source: String, promise: Promise) {
+  fun runTermux(context: Context, language: String, source: String, promise: Promise, timeoutMs:Long=45000L) {
     try {
+      require(timeoutMs in 10000L..600000L){"Invalid timeout"}
+      check(!LocalAgentTaskControl.stopRequested()){"Agent task stopped"}
       require(language == "python" || language == "bash") { "Unsupported interpreter" }
       require(source.isNotBlank() && source.toByteArray(Charsets.UTF_8).size<=8000 && !source.contains('\u0000')) { "Expected script up to 8 KB" }
       check(installed(context,TERMUX)) { "Termux is not installed" }
@@ -63,7 +65,7 @@ internal object LocalExternalBridge {
           p.callback.cancel()
           p.promise.resolve(JSONObject().put("status","unknown").put("reason","No callback; command may still be running. Do not retry automatically.").toString())
         }
-      },45000L)
+      },timeoutMs)
     } catch(e: Exception) { promise.reject("TERMUX",e.message,e) }
   }
   fun result(intent: Intent) {

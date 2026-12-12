@@ -114,6 +114,18 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
     if(LocalAgentTaskControl.complete(id))ctx.stopService(Intent(ctx,LocalAgentForegroundService::class.java))
     promise.resolve("{\"finished\":true}")
   }
+  override fun usbDetail(deviceId:Double,promise:Promise) = background(promise) {
+    require(deviceId.isFinite()&&deviceId==deviceId.toInt().toDouble())
+    LocalUsbAccess.detail(ctx,deviceId.toInt())
+  }
+  override fun requestUsbPermission(deviceId:Double,promise:Promise){
+    if(!deviceId.isFinite()||deviceId!=deviceId.toInt().toDouble()){promise.reject("USB","Invalid device id");return}
+    LocalUsbAccess.request(ctx,deviceId.toInt(),promise)
+  }
+  override fun runTermuxJob(language:String,source:String,timeoutSeconds:Double,promise:Promise){
+    if(!timeoutSeconds.isFinite()||timeoutSeconds<10||timeoutSeconds>600){promise.reject("TIMEOUT","Expected 10–600 seconds");return}
+    LocalExternalBridge.runTermux(ctx,language,source,promise,(timeoutSeconds*1000).toLong())
+  }
   private val commands = mapOf(
     "date" to listOf("/system/bin/date"),
     "uname" to listOf("/system/bin/uname", "-a"),

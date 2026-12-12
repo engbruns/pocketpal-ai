@@ -15,6 +15,7 @@ import {EffectLedger} from '../services/agent/EffectLedger';
 import {RoleSession} from '../services/agent/RoleSession';
 import {configuredConsultProvider} from '../services/localAgent/roleProvider';
 import {McpSession} from '../services/agent/McpSession';
+import {Esp32Session} from '../services/localAgent/esp32';
 import {getMcpConfig,getMcpToken} from '../services/localAgent/mcpStorage';
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {allowedTools,WEB_NAMES} from '../services/localAgent/chatModes';
@@ -910,6 +911,8 @@ export const useChatSession = (
     const consultProvider=modes.agent&&local?(agentModeStore.consultMode==='local'?{name:'active local model',remote:false,getEngine:async()=>engine}:agentModeStore.consultMode==='remote'?configuredConsultProvider(agentModeStore.consultModel):undefined):undefined;
     const roles=consultProvider?new RoleSession(consultProvider,cleanCompletionParams,(detail,ctx)=>confirm('Передать данные дополнительной модели?',detail,ctx?.signal,ctx?.approval,'external.consult')):undefined;
     if(roles){palTalents.push(roles.name);cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),roles.toToolDefinition()];}
+    const esp32=modes.agent&&local&&NativeLocalTerminal?new Esp32Session():undefined;
+    if(esp32){palTalents.push(esp32.name);cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),esp32.toToolDefinition()];}
     const mcpConfig=modes.agent&&local?await getMcpConfig().catch(e=>{console.warn('MCP configuration unavailable',e);return undefined;}):undefined;
     const mcp=mcpConfig?.enabled?new McpSession(mcpConfig,()=>getMcpToken(mcpConfig.url),(detail,ctx)=>confirm('Подключение к MCP?',detail,ctx?.signal,ctx?.approval,'external.mcp')):undefined;
     if(mcp){palTalents.push(mcp.name);cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),mcp.toToolDefinition()];}
@@ -984,7 +987,7 @@ export const useChatSession = (
         executionPolicy: localDevRun ? {deniedMessage: uiStore.language === 'ru' ? 'Операция отменена по вашему отказу. Дальнейшие действия по этой задаче остановлены. Ранее выполненные операции не отменены.' : 'Operation declined. No further actions will be performed for this task. Earlier completed operations were not undone.', unknownMessage: uiStore.language === 'ru' ? 'Результат внешней операции неизвестен. Агент остановил дальнейшие действия. Проверьте состояние внешней программы перед повторным запуском.' : 'External operation outcome is unknown. Further actions stopped; verify the external program before retrying.'} : undefined,
         talentLookup: name => {
           if(!palTalents.includes(name))return undefined;
-          const handler=name===memory?.name?memory:name===skills?.name?skills:name===evidence?.name?evidence:name===roles?.name?roles:name===mcp?.name?mcp:talentRegistry.get(name);
+          const handler=name===memory?.name?memory:name===skills?.name?skills:name===evidence?.name?evidence:name===roles?.name?roles:name===mcp?.name?mcp:name===esp32?.name?esp32:talentRegistry.get(name);
           if(!handler)return undefined;
           const selected=WEB_NAMES.includes(name)?reviewWebRequest(handler):handler;
           return localDevRun ? {

@@ -243,8 +243,8 @@ export class ScreenEngine implements TalentEngine {
 export class AndroidInventoryEngine implements TalentEngine {
   readonly name='local_android';
   toToolDefinition(){
-    return schema(this.name,'List visible Android launcher apps by filter, launch an exact package after confirmation, or enumerate connected USB devices (not flash or serial). Launch receipt is not proof of foreground state.',
-      {action:enumArg(['apps','launch','usb']),filter:text,package:text});
+    return schema(this.name,'List visible Android launcher apps by filter, launch exact package after confirmation, enumerate USB devices, read exact USB descriptors, or request OS USB permission for this app. Not a serial driver or programmer. Launch receipt is not proof of foreground state.',
+      {action:enumArg(['apps','launch','usb','usb_details','usb_permission']),filter:text,package:text,device_id:{type:'integer'}});
   }
   execute(args:Record<string,unknown>,ctx?:TalentExecuteContext){
     return serial(async()=>{
@@ -252,6 +252,16 @@ export class AndroidInventoryEngine implements TalentEngine {
       if(!NativeLocalTerminal)throw new Error('Android integration unavailable');
       if(args.action==='apps'||args.action==='usb'){
         return ok(JSON.parse(await NativeLocalTerminal.deviceInventory(args.action,typeof args.filter==='string'?args.filter:'')));
+      }
+      if(args.action==='usb_details'||args.action==='usb_permission'){
+        if(typeof args.device_id!=='number'||!Number.isSafeInteger(args.device_id))throw Error('Choose exact USB device id from inventory');
+        const detail=JSON.parse(await NativeLocalTerminal.usbDetail(args.device_id));
+        if(args.action==='usb_details')return ok(detail);
+        await confirm('Запросить USB-доступ?',JSON.stringify({device_id:detail.device_id,vid:detail.vid,pid:detail.pid})+'\nРазрешение только для этого приложения, не для Termux/AutoPie.',ctx?.signal,ctx?.approval,'device.usb');
+        check(ctx?.signal);
+        const result=JSON.parse(await NativeLocalTerminal.requestUsbPermission(args.device_id));
+        if(result.status!=='granted')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'USB permission not granted',errorCode:result.status==='denied'?'method_declined':'external_unknown'};
+        return ok(result);
       }
       if(args.action!=='launch'||typeof args.package!=='string'||!/^[A-Za-z0-9_.]{1,200}$/.test(args.package))throw new Error('Choose exact package from apps');
       await confirm('Открыть приложение?',args.package,ctx?.signal,ctx?.approval,'device.launch');
