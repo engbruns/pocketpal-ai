@@ -3,6 +3,12 @@
 
     <!-- Allow app to check if any other app can handle URLs -->
     <queries>
+        <package android:name="com.termux" />
+        <package android:name="com.autopi" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
@@ -11,6 +17,7 @@
 
     <!-- Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -90,6 +97,8 @@
             android:name="com.pocketpal.speech.SpeechPlaybackService"
             android:foregroundServiceType="mediaPlayback"
             android:exported="false" />
+
+        <receiver android:name="com.pocketpal.LocalTermuxResultReceiver" android:exported="false" />
 
         <receiver
             android:name="com.pocketpal.speech.SpeechPlaybackStopReceiver"

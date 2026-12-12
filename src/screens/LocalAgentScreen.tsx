@@ -19,6 +19,7 @@ export const LocalAgentScreen=observer(()=>{
  const [command,setCommand]=useState('help');
  const [output,setOutput]=useState('');
  const [roots,setRoots]=useState<SharedRoot[]>([]);
+ const [externalOutput,setExternalOutput]=useState('');
  const locked=busy||modelStore.isGenerationBusy;
  const refreshRoots=async()=>{if(NativeLocalTerminal){const result=JSON.parse(await NativeLocalTerminal.listWorkspaces());setRoots(result.roots??[]);}};
  useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));void refreshRoots().catch(()=>{});},[]);
@@ -102,6 +103,13 @@ export const LocalAgentScreen=observer(()=>{
      <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(refreshRoots)}>Обновить список</Button>
    </Card.Content></Card>
    {section('ВНЕШНИЕ ИСПОЛНИТЕЛИ')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Termux / AutoPie</Text>
+     <Text variant="bodySmall">Прямой Termux RUN_COMMAND: установите Termux, разрешите внешние приложения в его настройках и выдайте Android-разрешение. Наличие разрешения ещё не подтверждает работоспособность. AutoPie открывает собственный диалог сценария.</Text>
+     <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(async()=>{if(NativeLocalTerminal)setExternalOutput(await NativeLocalTerminal.termuxStatus());})}>Проверить наличие исполнителей</Button>
+     <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(async()=>{if(NativeLocalTerminal)setExternalOutput(await NativeLocalTerminal.requestTermuxPermission());})}>Запросить разрешение Termux</Button>
+     {externalOutput?<Text selectable variant="bodySmall">{externalOutput}</Text>:null}
+   </Card.Content></Card>
    <Card mode="outlined"><List.Accordion title="Termux" description={configured?'Ключ сохранён; связь не проверена':'Не настроено'} left={p=><List.Icon {...p} icon="connection"/>}>
      <View style={styles.detail}>
        <Text variant="bodySmall">Необязательный мост 0.2.0. Python работает с разрешениями Termux. Остановка чата не гарантирует остановку внешней программы.</Text>

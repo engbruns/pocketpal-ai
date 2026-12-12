@@ -2,7 +2,7 @@ name: Local Agent Android APK (native core)
 on:
   workflow_dispatch:
   push:
-    branches: [local-agent]
+    branches: [local-agent, 'prototype/0.5.0']
     paths:
       - 'android/**'
       - 'src/specs/**'
@@ -147,7 +147,7 @@ jobs:
       - name: Check TypeScript and workspace tests
         run: |
           yarn typecheck
-          yarn jest --runInBand --coverage=false src/services/localAgent/__tests__/path.test.ts
+          yarn jest --runInBand --coverage=false src/services/localAgent/__tests__ src/services/agent/__tests__
 
       - name: Embed native runtime fingerprint
         run: |
@@ -262,7 +262,7 @@ jobs:
 
   publish:
     needs: build-android
-    if: github.repository == 'engbruns/pocketpal-ai' && github.event_name == 'push'
+    if: github.repository == 'engbruns/pocketpal-ai' && github.ref == 'refs/heads/local-agent' && github.event_name == 'push'
     permissions:
       contents: write
       actions: read
@@ -282,6 +282,10 @@ jobs:
           mv dist/app-prod-release.apk dist/Local-Agent-Android.apk
           cd dist
           sha256sum Local-Agent-Android.apk > SHA256SUMS.txt
-          gh release create "local-agent-native-${GITHUB_SHA:0:12}" --target "$GITHUB_SHA" --prerelease --title "Local Agent native test ${GITHUB_SHA:0:12}" --notes "Development APK, test signature. Device acceptance pending." Local-Agent-Android.apk SHA256SUMS.txt
+          APK_SHA=$(sha256sum Local-Agent-Android.apk | cut -d' ' -f1)
+          APK_BYTES=$(stat -c%s Local-Agent-Android.apk)
+          printf 'APK SHA-256: %s\nBytes: %s\nRevision: %s\nDevelopment APK, test signature. Device acceptance pending.\n' "$APK_SHA" "$APK_BYTES" "$GITHUB_SHA" | tee release-integrity.txt
+          cat release-integrity.txt >> "$GITHUB_STEP_SUMMARY"
+          gh release create "local-agent-native-${GITHUB_SHA:0:12}" --target "$GITHUB_SHA" --prerelease --title "Local Agent native test ${GITHUB_SHA:0:12}" --notes-file release-integrity.txt Local-Agent-Android.apk SHA256SUMS.txt
 
 

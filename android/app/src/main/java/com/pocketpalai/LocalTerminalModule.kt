@@ -2,6 +2,8 @@ package com.pocketpal
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -11,15 +13,27 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicInteger
 
 @ReactModule(name = NativeLocalTerminalSpec.NAME)
 class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLocalTerminalSpec(ctx) {
   private val executor = Executors.newSingleThreadExecutor()
   private val workspace = LocalWorkspaceBridge(ctx)
   private val picker = AtomicReference<Promise?>(null)
+  private data class AutoPieCall(val requestCode:Int,val promise:Promise)
+  private val autopie = AtomicReference<AutoPieCall?>(null)
+  private val requestSequence = AtomicInteger(6000)
   private val activityListener = object : BaseActivityEventListener() {
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
-      if(requestCode != 5311) return
+      if(requestCode != 5311) {
+        val call = autopie.get() ?: return
+        if(call.requestCode != requestCode || !autopie.compareAndSet(call,null)) return
+        executor.execute {
+          try { call.promise.resolve(LocalExternalBridge.autoPieResult(ctx,resultCode,data).toString()) }
+          catch(e:Exception) { call.promise.resolve(JSONObject().put("status","unknown").put("reason","Malformed AutoPie result").toString()) }
+        }
+        return
+      }
       val pending = picker.getAndSet(null) ?: return
       val uri = data?.data
       if(resultCode != Activity.RESULT_OK || uri == null) { pending.reject("CANCELLED","Workspace picker cancelled"); return }
@@ -45,6 +59,31 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
         activity.startActivityForResult(intent,5311)
       } catch(e: Exception) { picker.getAndSet(null)?.reject("PICKER",e.message,e) }
+    }
+  }
+  override fun deviceInventory(kind:String,filter:String,promise:Promise) = background(promise) { LocalExternalBridge.inventory(ctx,kind,filter) }
+  override fun launchApp(packageName:String,promise:Promise) = background(promise) { LocalExternalBridge.launch(ctx,packageName) }
+  override fun termuxStatus(promise:Promise) = background(promise) { LocalExternalBridge.status(ctx) }
+  override fun requestTermuxPermission(promise:Promise) {
+    val activity=ctx.currentActivity ?: run { promise.reject("NO_ACTIVITY","Open the app first"); return }
+    activity.runOnUiThread {
+      try { activity.requestPermissions(arrayOf(LocalExternalBridge.TERMUX_PERMISSION),5313); promise.resolve(JSONObject().put("requested",true).toString()) }
+      catch(e:Exception) { promise.reject("PERMISSION",e.message,e) }
+    }
+  }
+  override fun runTermux(language:String,source:String,promise:Promise) = LocalExternalBridge.runTermux(ctx,language,source,promise)
+  override fun runAutoPie(command:String,input:String,promise:Promise) {
+    val activity=ctx.currentActivity ?: run { promise.reject("NO_ACTIVITY","Open the app first"); return }
+    val call=AutoPieCall(requestSequence.incrementAndGet(),promise)
+    if(call.requestCode>65000) { promise.reject("LIMIT","Restart app before another recipe");return }
+    if(!autopie.compareAndSet(null,call)) { promise.reject("BUSY","An AutoPie activity is already open");return }
+    activity.runOnUiThread {
+      try {
+        activity.startActivityForResult(LocalExternalBridge.autoPieIntent(command,input),call.requestCode)
+        Handler(Looper.getMainLooper()).postDelayed({
+          if(autopie.compareAndSet(call,null))promise.resolve(JSONObject().put("status","unknown").put("reason","AutoPie callback not received; operation may still be running").toString())
+        },120000L)
+      } catch(e:Exception) { if(autopie.compareAndSet(call,null))promise.reject("AUTOPIE",e.message,e) }
     }
   }
   private val commands = mapOf(
@@ -87,6 +126,7 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
   override fun invalidate() {
     ctx.removeActivityEventListener(activityListener)
     picker.getAndSet(null)?.reject("CANCELLED","Native module closed")
+    autopie.getAndSet(null)?.promise?.resolve(JSONObject().put("status","unknown").put("reason","Native module closed").toString())
     executor.shutdownNow()
     super.invalidate()
   }

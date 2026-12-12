@@ -1,7 +1,7 @@
 name: Local Agent JS update
 on:
   push:
-    branches: [local-agent]
+    branches: [local-agent, 'prototype/0.5.0']
     paths:
       - 'src/**'
       - 'App.tsx'
@@ -90,4 +90,14 @@ jobs:
           set -euo pipefail
           cd dist
           sha256sum -c SHA256SUMS.txt
-          gh release create "local-agent-js-${GITHUB_SHA:0:12}" --target "$GITHUB_SHA" --prerelease --title "Local Agent JS test ${GITHUB_SHA:0:12}" --notes "Manual Dev Center import. Requires matching native runtime fingerprint. Only import trusted project packages; checksum is not a publisher signature." LocalAgent-JS-update.zip SHA256SUMS.txt
+          unzip -tq LocalAgent-JS-update.zip
+          ARCHIVE_SHA=$(sha256sum LocalAgent-JS-update.zip | cut -d' ' -f1)
+          ARCHIVE_BYTES=$(stat -c%s LocalAgent-JS-update.zip)
+          unzip -p LocalAgent-JS-update.zip manifest.json > manifest-check.json
+          export BUNDLE_ACTUAL=$(unzip -p LocalAgent-JS-update.zip index.android.bundle | sha256sum | cut -d' ' -f1)
+          node -e 'const m=require("./manifest-check.json"); if(m.format!==1||m.revision!==process.env.GITHUB_SHA||m.bundleSha256!==process.env.BUNDLE_ACTUAL||!/^[a-f0-9]{64}$/.test(m.runtime))process.exit(1)'
+          RUNTIME=$(node -p 'require("./manifest-check.json").runtime')
+          printf 'Update ZIP SHA-256: %s\nBytes: %s\nRevision: %s\nRuntime: %s\n' "$ARCHIVE_SHA" "$ARCHIVE_BYTES" "$GITHUB_SHA" "$RUNTIME" | tee release-integrity.txt
+          cat release-integrity.txt >> "$GITHUB_STEP_SUMMARY"
+          printf '\nManual Dev Center import. Only import trusted project packages; checksum is not publisher authentication.\n' >> release-integrity.txt
+          gh release create "local-agent-js-${GITHUB_SHA:0:12}" --target "$GITHUB_SHA" --prerelease --title "Local Agent JS test ${GITHUB_SHA:0:12}" --notes-file release-integrity.txt LocalAgent-JS-update.zip SHA256SUMS.txt

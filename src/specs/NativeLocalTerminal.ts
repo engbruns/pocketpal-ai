@@ -6,6 +6,12 @@ export interface Spec extends TurboModule {
   pickWorkspace(): Promise<string>;
   revokeWorkspace(id: string): Promise<string>;
   workspaceOp(id: string, action: string, path: string, content: string): Promise<string>;
+  deviceInventory(kind: string, filter: string): Promise<string>;
+  launchApp(packageName: string): Promise<string>;
+  termuxStatus(): Promise<string>;
+  requestTermuxPermission(): Promise<string>;
+  runTermux(language: string, source: string): Promise<string>;
+  runAutoPie(command: string, input: string): Promise<string>;
 }
 export default Platform.OS === 'android'
   ? TurboModuleRegistry.get<Spec>('LocalTerminalModule')

@@ -59,7 +59,7 @@ export class ExecutionPolicy {
       return;
     }
     const name=call.function.name;
-    if(result.errorCode==='method_declined'){
+    if(result.errorCode==='method_declined'||result.errorCode==='external_unknown'){
       this.disabled.add(name);
       return;
     }

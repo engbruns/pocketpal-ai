@@ -1,6 +1,6 @@
 export type ApprovalMode = 'manual' | 'auto' | 'full';
 export type ApprovalScope = 'workspace.create' | 'workspace.replace' | 'workspace.mkdir' |
-  'web.search' | 'web.read' | 'external.write' | 'external.python' | 'device.settings';
+  'web.search' | 'web.read' | 'external.write' | 'external.python' | 'device.settings' | 'device.launch' | 'external.command' | 'external.recipe';
 
 export function normalizeApprovalMode(value:unknown):ApprovalMode {
   return value === 'auto' ? 'auto' : 'manual';

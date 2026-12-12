@@ -27,7 +27,7 @@ export type TalentResult =
       summary: string;
     }
   | {type: 'audio'; audioUri: string; summary: string}
-  | {type: 'error'; summary: string; errorMessage: string; errorCode?: 'user_declined' | 'method_declined' | 'policy_blocked'};
+  | {type: 'error'; summary: string; errorMessage: string; errorCode?: 'user_declined' | 'method_declined' | 'policy_blocked' | 'external_unknown'};
 
 /** OpenAI function-calling tool schema shape. */
 export interface ToolDefinition {

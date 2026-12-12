@@ -10,7 +10,7 @@ import {workspacePath} from './path';
 import type {ApprovalSession, ApprovalScope} from '../agent/ApprovalSession';
 
 export const ROOT = FS.DocumentDirectoryPath + '/LocalAgent';
-export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 'local_termux', 'local_shared_workspace'] as const;
+export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 'local_termux', 'local_shared_workspace', 'local_android', 'local_autopie'] as const;
 export const isLocalTool = (name: string) => (TOOL_NAMES as readonly string[]).includes(name);
 const KEY = 'local_agent_bridge';
 const size = (s: string) => Buffer.byteLength(s, 'utf8');
@@ -189,6 +189,68 @@ export class SharedWorkspaceEngine implements TalentEngine {
     });
   }
 }
+export class AndroidInventoryEngine implements TalentEngine {
+  readonly name='local_android';
+  toToolDefinition(){
+    return schema(this.name,'List visible Android launcher apps by filter, launch an exact package after confirmation, or enumerate connected USB devices (not flash or serial). Launch receipt is not proof of foreground state.',
+      {action:enumArg(['apps','launch','usb']),filter:text,package:text});
+  }
+  execute(args:Record<string,unknown>,ctx?:TalentExecuteContext){
+    return serial(async()=>{
+      check(ctx?.signal);
+      if(!NativeLocalTerminal)throw new Error('Android integration unavailable');
+      if(args.action==='apps'||args.action==='usb'){
+        return ok(JSON.parse(await NativeLocalTerminal.deviceInventory(args.action,typeof args.filter==='string'?args.filter:'')));
+      }
+      if(args.action!=='launch'||typeof args.package!=='string'||!/^[A-Za-z0-9_.]{1,200}$/.test(args.package))throw new Error('Choose exact package from apps');
+      await confirm('Открыть приложение?',args.package,ctx?.signal,ctx?.approval,'device.launch');
+      check(ctx?.signal);
+      return ok(JSON.parse(await NativeLocalTerminal.launchApp(args.package)));
+    });
+  }
+}
+function externalResult(result:Record<string,unknown>):TalentResult {
+  if(result.status==='ok')return ok(result);
+  const summary=wrapUntrusted(JSON.stringify(result));
+  if(result.status==='unknown'||result.status==='running')return {type:'error',summary,errorMessage:'External operation outcome is not confirmed. Do not automatically replay.',errorCode:'external_unknown'};
+  return {type:'error',summary,errorMessage:'External operation failed or was cancelled.'};
+}
+// A user stop releases the JS serial queue even though Android may continue
+// an already-dispatched external action. A late result cannot restart the run.
+async function externalWait(promise:Promise<string>,signal?:AbortSignal):Promise<string> {
+  if(!signal)return promise;
+  check(signal);
+  let stop:()=>void=()=>{};
+  const cancelled=new Promise<string>((_,reject)=>{
+    stop=()=>reject(new Error('Cancelled; external operation may still be running.'));
+    signal.addEventListener('abort',stop,{once:true});
+    if(signal.aborted)stop();
+  });
+  try{return await Promise.race([promise,cancelled]);}
+  finally{signal.removeEventListener('abort',stop);}
+}
+export class AutoPieEngine implements TalentEngine {
+  readonly name='local_autopie';
+  toToolDefinition(){
+    return schema(this.name,'Invoke an existing user-configured AutoPie recipe by exact command id; AutoPie always presents its own UI. No arbitrary code injection. Returns actual callback status and permitted log excerpt.',
+      {action:enumArg(['status','run_recipe']),command_id:text,input:text});
+  }
+  execute(args:Record<string,unknown>,ctx?:TalentExecuteContext){
+    return serial(async()=>{
+      check(ctx?.signal);
+      if(!NativeLocalTerminal)throw new Error('AutoPie adapter unavailable');
+      if(args.action==='status')return ok(JSON.parse(await NativeLocalTerminal.termuxStatus()));
+      if(args.action!=='run_recipe'||typeof args.command_id!=='string'||!args.command_id.trim()||args.command_id.length>200)throw new Error('Expected configured command id');
+      const input=args.input===undefined?'':args.input;
+      if(typeof input!=='string'||input.length>4000)throw new Error('Invalid recipe input');
+      await confirm('Запустить сценарий AutoPie?',args.command_id+'\n\n'+input+'\nAutoPie откроет собственный диалог.',ctx?.signal,ctx?.approval,'external.recipe');
+      check(ctx?.signal);
+      const result=JSON.parse(await externalWait(NativeLocalTerminal.runAutoPie(args.command_id,input),ctx?.signal));
+      check(ctx?.signal);
+      return externalResult(result);
+    });
+  }
+}
 export class DeviceEngine implements TalentEngine {
   readonly name = 'local_device';
   toToolDefinition() {
@@ -281,13 +343,27 @@ async function bridge(payload: Record<string,unknown>, signal?: AbortSignal, tim
 export class TermuxEngine implements TalentEngine {
   readonly name='local_termux';
   toToolDefinition() {
-    return schema(this.name,'Optional existing bridge v0.2.0, separate shared Documents/LocalAgent workspace. Python runs as Termux, not sandboxed, after source approval.',
-      {action:enumArg(['status','list','find','read','write','run_python']),path:text,name:text,content:text});
+    return schema(this.name,'Termux external executor. status/list/find/read/write/run_python use the optional legacy bridge. direct_status/direct_python/direct_bash use Android RUN_COMMAND with user permission and explicit source approval. No sandbox or guaranteed cancellation; unknown completion must not be replayed.',
+      {action:enumArg(['status','list','find','read','write','run_python','direct_status','direct_python','direct_bash']),path:text,name:text,content:text});
   }
   execute(args: Record<string,unknown>,ctx?:TalentExecuteContext) {
     return serial(async()=>{
       const signal=ctx?.signal;check(signal);
       switch(args.action) {
+        case 'direct_status':
+          if(!NativeLocalTerminal)throw new Error('Direct Termux adapter unavailable');
+          return ok(JSON.parse(await NativeLocalTerminal.termuxStatus()));
+        case 'direct_python':
+        case 'direct_bash': {
+          if(!NativeLocalTerminal)throw new Error('Direct Termux adapter unavailable');
+          if(typeof args.content!=='string'||!args.content.trim()||size(args.content)>8000)throw new Error('Expected script source up to 8 KB');
+          const language=args.action==='direct_python'?'python':'bash';
+          await confirm('Запустить '+language+' в Termux?','Выполняется с разрешениями Termux, без изоляции. Остановка чата может не остановить процесс.\n\n'+args.content,signal,ctx?.approval,'external.command');
+          check(signal);
+          const result=JSON.parse(await externalWait(NativeLocalTerminal.runTermux(language,args.content),signal));
+          check(signal);
+          return externalResult(result);
+        }
         case 'status':return ok(await bridge({action:'status'},signal));
         case 'list':return ok(await bridge({action:'list',path:workspacePath(args.path,true)||'.'},signal));
         case 'find': {
