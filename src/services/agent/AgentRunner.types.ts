@@ -112,7 +112,7 @@ export interface AgentRunOptions {
   messageId: string;
   maxTurns?: number;
   /** Local Agent: serialize calls, enforce denials and suppress failed repetitions. */
-  executionPolicy?: {deniedMessage: string; unknownMessage?: string};
+  executionPolicy?: {deniedMessage: string; unknownMessage?: string; inspectionOnly?:boolean};
   /** Keep a short schema list for local Agent mode. */
   toolDiscovery?: boolean;
   skills?: import('./Skills').SkillSession;

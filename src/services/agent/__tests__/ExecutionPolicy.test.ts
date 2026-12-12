@@ -8,13 +8,13 @@ const call=(id:string,name:string,args:Record<string,unknown>={})=>({id,type:'fu
 const result=(...calls:ReturnType<typeof call>[]):CompletionResult=>({text:'',content:'',tool_calls:calls});
 const error=(message:string):TalentResult=>({type:'error',summary:message,errorMessage:message});
 const talent=(name:string,execute:TalentEngine['execute']):TalentEngine=>({name,execute,toToolDefinition:()=>({type:'function',function:{name,description:name,parameters:{}}})});
-async function run(scripts:CompletionResult[],handlers:TalentEngine[]){
+async function run(scripts:CompletionResult[],handlers:TalentEngine[],inspectionOnly=false){
   const completion=jest.fn(async (_params:ApiCompletionParams)=>scripts.shift()??{text:'final',content:'final'});
   const engine:CompletionEngine={completion,stopCompletion:jest.fn(async()=>{})};
   const events:AgentEvent[]=[];
   for await(const event of runAgent({engine,initialParams:{messages:[],tools:handlers.map(t=>t.toToolDefinition())} as ApiCompletionParams,
     allowedTalentNames:handlers.map(t=>t.name),talentLookup:name=>handlers.find(t=>t.name===name),
-    triggerMarkers:[],messageId:'test',maxTurns:8,executionPolicy:{deniedMessage:'Stopped by user'}}))events.push(event);
+    triggerMarkers:[],messageId:'test',maxTurns:8,executionPolicy:{deniedMessage:'Stopped by user',inspectionOnly}}))events.push(event);
   return {events,completion};
 }
 
@@ -99,5 +99,20 @@ describe('T07 — bounded web transport errors',()=>{
     expect(p.before(c)).toBeUndefined();
     observe(error('timed out'));expect(p.before(c)).toContain('two consecutive');
     expect(new ExecutionPolicy().before(c)).toBeUndefined();
+  });
+});
+
+describe('T11 — inspection-only enforcement',()=>{
+  it('prevents stale write intent after actual read and hash, before executor or consent',async()=>{
+    const exec=jest.fn(async():Promise<TalentResult>=>({type:'text',summary:'returned'}));
+    const {events}=await run([result(call('r','local_workspace',{action:'read',path:'x'})),result(call('h','local_workspace',{action:'hash',path:'x'})),result(call('w','local_workspace',{action:'write',path:'x',content:'changed'}))],[talent('local_workspace',exec)],true);
+    expect(exec).toHaveBeenCalledTimes(2);
+    expect(events.some(e=>e.type==='tool_call_finished'&&e.outcome.result.type==='error'&&e.outcome.result.errorCode==='policy_blocked')).toBe(true);
+  });
+  it('blocks alternate effectful adapters while still permitting observation',()=>{
+    const p=new ExecutionPolicy(true);
+    for(const c of [call('a','local_workspace',{action:'write'}),call('b','local_shared_workspace',{action:'write_new'}),call('c','local_termux',{action:'direct_python'}),call('d','local_autopie',{action:'run_recipe'}),call('e','local_screen',{action:'click'}),call('f','local_mcp',{action:'call'}),call('g','local_terminal',{command:'mkdir x'}),call('h','unknown_tool')])expect(p.before(c)).toContain('inspection');
+    expect(p.before(call('i','local_workspace',{action:'read'}))).toBeUndefined();
+    expect(p.before(call('j','local_terminal',{command:'uname -r'}))).toBeUndefined();
   });
 });

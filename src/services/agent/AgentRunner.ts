@@ -280,7 +280,7 @@ export async function* runAgent(
     onHook,
     memory,
   } = options;
-  const policy = executionPolicy ? new ExecutionPolicy() : undefined;
+  const policy = executionPolicy ? new ExecutionPolicy(executionPolicy.inspectionOnly===true) : undefined;
   const definitions=(initialParams.tools as ToolDefinition[] | undefined)??[];
   const discovery=policy && toolDiscovery && definitions.length>5
     ? new ToolDiscovery(definitions,allowedTalentNames,initialParams.messages??[]) : undefined;

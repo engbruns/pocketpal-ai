@@ -1,4 +1,5 @@
 import type {AgentToolCall, AgentToolOutcome} from '../../utils/types';
+import {inspectionCall} from './MutationGuard';
 
 // Run-local state only. It never grants permissions and never dispatches a tool.
 function fingerprint(call: AgentToolCall): string {
@@ -28,6 +29,7 @@ const isWeb=(name:string)=>name==='web_search'||name==='read_url';
 const transportError=(message:string)=>/^(?:timed out|timeout|network request failed|failed to fetch|fetch failed|network error|internet connection appears to be offline|unable to resolve host|no internet connection)(?:[.!])?$/i.test(message.trim());
 
 export class ExecutionPolicy {
+  constructor(private readonly inspectionOnly=false){}
   readonly webTransportBlocked=new Set<string>();
   private transportFailures=new Map<string,number>();
   webFailureMessage(russian:boolean):string {
@@ -54,6 +56,7 @@ export class ExecutionPolicy {
   before(call: AgentToolCall): string | undefined {
     if(this.uncertainExternal)return 'Skipped: external operation outcome is unknown. Verify it before retrying.';
     if(this.denied)return 'Skipped: user declined a previous operation. No further actions in this task.';
+    if(this.inspectionOnly&&!inspectionCall(call))return 'Skipped: this task is limited to inspection. No changes or external execution. Do not resume a denied operation; ask the user to unlock actions for a new task if needed.';
     if(this.webTransportBlocked.has(call.function.name))return 'Skipped: two consecutive network transport failures. Do not retry this tool until the next user task.';
     if(this.disabled.has(call.function.name))return 'Skipped: this tool is unavailable for the current task.';
     if((this.failed.get(fingerprint(call))??0)>=2)return 'Skipped: identical call already failed twice. Do not repeat.';

@@ -3,7 +3,8 @@ import {Alert,ScrollView,StyleSheet,View,Share} from 'react-native';
 import {Button,Card,Text,TextInput,List,RadioButton,Switch} from 'react-native-paper';
 import {observer} from 'mobx-react';
 import {useTheme} from '../hooks';
-import {modelStore} from '../store';
+import {modelStore,chatSessionStore} from '../store';
+import {mutationLocked,unlockMutations} from '../services/localAgent/mutationLock';
 import {serverStore} from '../store/ServerStore';
 import {ROOT,TerminalEngine,TERMINAL_HELP,DeviceEngine,saveBridgeKey,clearBridgeKey,hasBridgeKey} from '../services/localAgent/tools';
 import {agentModeStore} from '../services/localAgent/modeStore';
@@ -26,6 +27,9 @@ export const LocalAgentScreen=observer(()=>{
  const [output,setOutput]=useState('');
  const [diagnostics,setDiagnostics]=useState('');
  const [roots,setRoots]=useState<SharedRoot[]>([]);
+ const [refusalLocked,setRefusalLocked]=useState(false);
+ const activeChatId=chatSessionStore.activeSessionId;
+ useEffect(()=>{let active=true;if(activeChatId)void mutationLocked(activeChatId).then(v=>{if(active)setRefusalLocked(v);});else setRefusalLocked(false);return()=>{active=false;};},[activeChatId]);
  const [externalOutput,setExternalOutput]=useState('');
  const [screenPackage,setScreenPackage]=useState('');
  const [screenState,setScreenState]=useState('');
@@ -79,6 +83,12 @@ export const LocalAgentScreen=observer(()=>{
      {diagnostics?<><Text selectable variant="bodySmall">{diagnostics}</Text><Button disabled={locked} onPress={()=>void nativeAction(async()=>{await Share.share({message:diagnostics});})}>Поделиться отчётом</Button></>:null}
    </Card.Content></Card>
    {section('ПОЛИТИКА ИСПОЛНЕНИЯ')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Защита после отказа</Text>
+     <Text variant="bodySmall">После остановки операции в чате сохраняется режим проверки без изменений. Чтение доступно; запись, внешнее исполнение и управление приложениями заблокированы до ручного снятия защиты. Новый чат независим.</Text>
+     <Text>{refusalLocked?'Изменяющие действия в текущем чате заблокированы':'Дополнительный запрет в текущем чате не установлен'}</Text>
+     <Button disabled={locked||!activeChatId||!refusalLocked} onPress={()=>{if(!activeChatId)return;const id=activeChatId;Alert.alert('Снять запрет на изменения?','Разрешения на отдельные операции по-прежнему действуют. Отменённая задача не возобновляется автоматически. Отправьте новое поручение.',[{text:'Отмена',style:'cancel'},{text:'Снять запрет',onPress:()=>{if(modelStore.isGenerationBusy)return;void nativeAction(async()=>{await unlockMutations(id);setRefusalLocked(false);});}}]);}}>Снять запрет для текущего чата</Button>
+   </Card.Content></Card>
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <Text variant="titleMedium">Глубина агентного цикла</Text>
      <Text variant="bodySmall">Максимум шагов модели с инструментами за одну задачу. Дополнительный итоговый ответ возможен после достижения лимита.</Text>
