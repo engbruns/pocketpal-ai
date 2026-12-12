@@ -9,6 +9,8 @@ import {agentModeStore} from '../services/localAgent/modeStore';
 import {RUNTIME_VERSION} from '../services/localAgent/chatModes';
 import type {ApprovalMode} from '../services/agent/ApprovalSession';
 import {clearMemoryArchive} from '../services/localAgent/memoryStorage';
+import NativeLocalTerminal from '../specs/NativeLocalTerminal';
+type SharedRoot={id:string;name:string;available:boolean;write:boolean};
 export const LocalAgentScreen=observer(()=>{
  const theme=useTheme();
  const [key,setKey]=useState('');
@@ -16,9 +18,14 @@ export const LocalAgentScreen=observer(()=>{
  const [busy,setBusy]=useState(false);
  const [command,setCommand]=useState('help');
  const [output,setOutput]=useState('');
+ const [roots,setRoots]=useState<SharedRoot[]>([]);
  const locked=busy||modelStore.isGenerationBusy;
- useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));},[]);
+ const refreshRoots=async()=>{if(NativeLocalTerminal){const result=JSON.parse(await NativeLocalTerminal.listWorkspaces());setRoots(result.roots??[]);}};
+ useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));void refreshRoots().catch(()=>{});},[]);
  const report=(e:unknown)=>Alert.alert('Агент',e instanceof Error?e.message:String(e));
+ const nativeAction=async(action:()=>Promise<unknown>)=>{setBusy(true);try{await action();}catch(e){report(e);}finally{setBusy(false);}};
+ const chooseRoot=()=>void nativeAction(async()=>{if(!NativeLocalTerminal)throw new Error('Native workspace unavailable');await NativeLocalTerminal.pickWorkspace();await refreshRoots();});
+ const revokeRoot=(id:string)=>Alert.alert('Отключить папку?','Агент потеряет доступ; файлы не удаляются.',[{text:'Отмена',style:'cancel'},{text:'Отключить',onPress:()=>void nativeAction(async()=>{await NativeLocalTerminal?.revokeWorkspace(id);await refreshRoots();})}]);
  const execute=async(device=false)=>{
   setBusy(true);
   try{const result=device?await new DeviceEngine().execute({action:'battery'}):await new TerminalEngine().execute({command});setOutput(result.summary);}
@@ -87,6 +94,13 @@ export const LocalAgentScreen=observer(()=>{
        </View>
      </List.Accordion>
    </Card>
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Подключённые папки (SAF)</Text>
+     <Text variant="bodySmall">Выберите папки через системный диалог. Чтение и создание новых документов; без замены, перемещения и удаления. Внешние записи подтверждаются отдельно.</Text>
+     {roots.map(root=><View key={root.id} style={styles.detail}><Text>{root.name}</Text><Text selectable variant="bodySmall">{root.id}</Text><Text variant="bodySmall">{!root.available?'Доступ потерян':root.write?'Чтение и создание':'Только чтение'}</Text><Button disabled={locked} onPress={()=>revokeRoot(root.id)}>Отключить</Button></View>)}
+     <Button mode="contained" disabled={locked||!NativeLocalTerminal} onPress={chooseRoot}>Подключить папку</Button>
+     <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(refreshRoots)}>Обновить список</Button>
+   </Card.Content></Card>
    {section('ВНЕШНИЕ ИСПОЛНИТЕЛИ')}
    <Card mode="outlined"><List.Accordion title="Termux" description={configured?'Ключ сохранён; связь не проверена':'Не настроено'} left={p=><List.Icon {...p} icon="connection"/>}>
      <View style={styles.detail}>

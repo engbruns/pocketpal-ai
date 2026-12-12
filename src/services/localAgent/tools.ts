@@ -10,7 +10,7 @@ import {workspacePath} from './path';
 import type {ApprovalSession, ApprovalScope} from '../agent/ApprovalSession';
 
 export const ROOT = FS.DocumentDirectoryPath + '/LocalAgent';
-export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 'local_termux'] as const;
+export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 'local_termux', 'local_shared_workspace'] as const;
 export const isLocalTool = (name: string) => (TOOL_NAMES as readonly string[]).includes(name);
 const KEY = 'local_agent_bridge';
 const size = (s: string) => Buffer.byteLength(s, 'utf8');
@@ -160,6 +160,35 @@ const settings: Record<string, string> = {
   wifi:'WIFI_SETTINGS', bluetooth:'BLUETOOTH_SETTINGS', battery:'BATTERY_SAVER_SETTINGS',
   apps:'APPLICATION_SETTINGS', main:'SETTINGS', display:'DISPLAY_SETTINGS', storage:'INTERNAL_STORAGE_SETTINGS',
 };
+/** Root selection/revocation is user-only in settings. */
+export class SharedWorkspaceEngine implements TalentEngine {
+  readonly name='local_shared_workspace';
+  toToolDefinition(){
+    return schema(this.name,'List user-selected Android document-tree roots, list/stat/read text files or create a new file/folder in a selected root. No overwrite/delete/move. SAF roots are not shell paths.',
+      {action:enumArg(['roots','list','stat','read','mkdir','write_new']),root_id:text,path:text,content:text});
+  }
+  execute(args:Record<string,unknown>,ctx?:TalentExecuteContext){
+    return serial(async()=>{
+      check(ctx?.signal);
+      if(!NativeLocalTerminal)throw new Error('Native workspace unavailable');
+      if(args.action==='roots')return ok(JSON.parse(await NativeLocalTerminal.listWorkspaces()));
+      const action=String(args.action??'');
+      if(!['list','stat','read','mkdir','write_new'].includes(action))throw new Error('Unsupported workspace action');
+      const root=String(args.root_id??'');
+      if(!/^[a-f0-9-]{36}$/.test(root))throw new Error('Choose a root id returned by roots');
+      const path=workspacePath(args.path===''?'.':args.path,action==='list'||action==='stat');
+      const content=action==='write_new'?args.content:'';
+      if(typeof content!=='string'||size(content)>8000)throw new Error('Text up to 8 KB');
+      if(action==='mkdir'||action==='write_new'){
+        await confirm('Создать документ в подключённой папке?',root+' / '+path+'\n\n'+content,ctx?.signal,ctx?.approval,'external.write');
+      }
+      check(ctx?.signal);
+      const result=await NativeLocalTerminal.workspaceOp(root,action,path,content);
+      check(ctx?.signal);
+      return ok(JSON.parse(result));
+    });
+  }
+}
 export class DeviceEngine implements TalentEngine {
   readonly name = 'local_device';
   toToolDefinition() {

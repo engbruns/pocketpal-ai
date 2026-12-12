@@ -33,3 +33,7 @@ SearchGuard: opt-in for web-only mode, preflight from short explicit user reques
 - [Current full roadmap](LOCAL_AGENT_050_PROTOTYPE_PLAN.md), [source playbook](LOCAL_AGENT_050_SOURCE_PLAYBOOK.md), [legacy history](../LOCAL_AGENT.md). 0.4.0 document superseded. No direct copy of competitor product code; reference documentation includes licensed excerpts, Locus spec-only.
 - Next: check exact commit CI, provide release SHA only after validation, run device MYRMECOLOGY-001 + denial/mixed/ordinary chat/compaction; measure real query and results. Then contracts, scoped SAF, Termux RUN_COMMAND, AutoPie, Accessibility, USB, durable tasks, verification/discovery, Skills/Hooks, provider orchestration/MCP, UI/diagnostics and full alpha APK.
 - Update this state file after each important commit/test/release and append observed failures, remediation, verification, pending checks. Always distinguish static review, mocked tests, CI and actual phone tests. Do not mark an unimplemented item complete.
+
+## Prototype branch: first native workspace checkpoint
+
+`prototype/0.5.0` branched from `2d50bece6fa2422294e77b439199a8664efd9731`. Added SAF document-tree selection/revocation in settings, per-root persisted OS grants, list/stat/read and create-new-file/folder with read-back. No overwrite/delete/move, no shell path conversion, text limits; each external write requires explicit approval. Native and JS compilation and device tests pending; new native fingerprint means a new APK is required. This is not a full alpha release.
