@@ -959,7 +959,16 @@ export const useChatSession = (
     let undone: UndoneSend | undefined;
     const approval = new ApprovalSession(agentModeStore.approvalMode);
     const journal=localDevRun?new RunJournal(messageInfo.id):undefined;
+    const taskId=messageInfo.id.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,120);
+    let taskStarted=false;
+    let taskPoll:ReturnType<typeof setInterval>|undefined;
     try {
+      if(modes.agent&&local&&agentModeStore.foregroundTasks&&NativeLocalTerminal&&!lease.signal.aborted){
+        try{
+          await NativeLocalTerminal.startAgentTask(taskId);taskStarted=true;
+          taskPoll=setInterval(()=>{void NativeLocalTerminal?.agentTaskStatus(taskId).then(raw=>{const state=JSON.parse(raw);if(state.stop_requested)lease.abort();}).catch(()=>{});},750);
+        }catch(e){NativeDevCenter?.record('foreground_task_unavailable');console.warn('Foreground task unavailable; continuing normally',e);}
+      }
       const events = runAgent({
         engine,
         initialParams: cleanCompletionParams as ApiCompletionParams,
@@ -1242,6 +1251,8 @@ export const useChatSession = (
         await addSystemMessage(`${l10n.chat.completionFailed}${errorMessage}`);
       }
     } finally {
+      if(taskPoll!==undefined)clearInterval(taskPoll);
+      if(taskStarted)try{await NativeLocalTerminal?.finishAgentTask(taskId);}catch(e){console.warn('Foreground cleanup failed',e);}
       if(modes.agent&&local)try{await NativeLocalTerminal?.disarmScreen();}catch(e){console.warn('Screen scope cleanup failed',e);}
     }
     return undone;

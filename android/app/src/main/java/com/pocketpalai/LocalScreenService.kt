@@ -46,6 +46,7 @@ class LocalScreenService : AccessibilityService() {
     scope=null;latest=null;configureEvents()
   }
   private fun activeScope():Scope {
+    check(!LocalAgentTaskControl.stopRequested()){"Agent task stopped"}
     val s=scope ?: error("No user-armed application scope")
     if(SystemClock.elapsedRealtime()>=s.until){clearScope();error("Screen scope expired")}
     return s
@@ -170,6 +171,7 @@ class LocalScreenService : AccessibilityService() {
         }catch(e:Exception){promise.reject("SCREEN_SCOPE",e.message,e)}
       }
     }
+    fun revokeNow(){main.post{scope=null;instance?.clearScope()}}
     fun disarm(promise:Promise){
       main.post{scope=null;instance?.clearScope();promise.resolve("{\"armed\":false}")}
     }

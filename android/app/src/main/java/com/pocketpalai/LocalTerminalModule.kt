@@ -98,6 +98,22 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
       catch(e:Exception){promise.reject("SETTINGS",e.message,e)}
     }
   }
+  override fun startAgentTask(id:String,promise:Promise) {
+    val activity=ctx.currentActivity ?: run{promise.reject("NO_ACTIVITY","Foreground activity required");return}
+    activity.runOnUiThread{
+      try{
+        LocalAgentTaskControl.begin(id)
+        val intent=Intent(ctx,LocalAgentForegroundService::class.java).putExtra("run",id)
+        if(android.os.Build.VERSION.SDK_INT>=26)ctx.startForegroundService(intent)else ctx.startService(intent)
+        promise.resolve(JSONObject().put("requested",true).toString())
+      }catch(e:Exception){LocalAgentTaskControl.complete(id);promise.reject("FOREGROUND",e.message,e)}
+    }
+  }
+  override fun agentTaskStatus(id:String,promise:Promise){promise.resolve(LocalAgentTaskControl.status(id).toString())}
+  override fun finishAgentTask(id:String,promise:Promise){
+    if(LocalAgentTaskControl.complete(id))ctx.stopService(Intent(ctx,LocalAgentForegroundService::class.java))
+    promise.resolve("{\"finished\":true}")
+  }
   private val commands = mapOf(
     "date" to listOf("/system/bin/date"),
     "uname" to listOf("/system/bin/uname", "-a"),

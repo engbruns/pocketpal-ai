@@ -18,6 +18,9 @@ export interface Spec extends TurboModule {
   disarmScreen(): Promise<string>;
   screenOp(action: string, snapshot: string, node: string, value: string): Promise<string>;
   openAccessibilitySettings(): Promise<string>;
+  startAgentTask(id: string): Promise<string>;
+  agentTaskStatus(id: string): Promise<string>;
+  finishAgentTask(id: string): Promise<string>;
 }
 export default Platform.OS === 'android'
   ? TurboModuleRegistry.get<Spec>('LocalTerminalModule')

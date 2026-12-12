@@ -144,7 +144,7 @@ internal class LocalWorkspaceBridge(private val context: Context) {
     return JSONObject().put("revoked",true).put("os_grant_released",released)
   }
   private fun ensureActive(id:String,tree:Uri){
-    check(!cancelled.get()){ "Workspace operation cancelled" }
+    check(!cancelled.get()&&!LocalAgentTaskControl.stopRequested()){ "Workspace operation cancelled" }
     check(tree(id,true)==tree){"Workspace selection changed"}
   }
   private fun uniqueChildren(tree:Uri,parent:Node):List<Node>{
@@ -162,7 +162,7 @@ internal class LocalWorkspaceBridge(private val context: Context) {
     resolver.openInputStream(doc(tree,n.id))?.use{input->
       val buf=ByteArray(65536);var total=0L
       while(true){
-        if(checkCancel)check(!cancelled.get()){"Workspace operation cancelled"}
+        if(checkCancel)check(!cancelled.get()&&!LocalAgentTaskControl.stopRequested()){"Workspace operation cancelled"}
         val size=input.read(buf);if(size<0)break
         total+=size;check(total<=256L*1024*1024){"File exceeds 256 MiB per-operation limit"}
         md.update(buf,0,size)

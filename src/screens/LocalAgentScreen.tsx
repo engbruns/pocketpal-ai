@@ -125,6 +125,11 @@ export const LocalAgentScreen=observer(()=>{
      <Button disabled={locked||!skillText.trim()} onPress={()=>void nativeAction(async()=>{parseSkill(skillText);await importSkill(skillText);setSkillText('');await refreshSkills();})}>Импортировать (выключено)</Button>
      {skills.map(item=><List.Accordion key={item.manifest.name} title={item.manifest.name} description={item.enabled?'Включён':'Выключен'}><View style={styles.detail}><Text>{item.manifest.description}</Text><Text selectable variant="bodySmall">{item.manifest.source}</Text><Button disabled={locked} onPress={()=>void nativeAction(async()=>{await setSkillEnabled(item.manifest.name,!item.enabled);await refreshSkills();})}>{item.enabled?'Выключить':'Включить после проверки'}</Button><Button disabled={locked} onPress={()=>Alert.alert('Удалить инструкцию?',item.manifest.name,[{text:'Отмена',style:'cancel'},{text:'Удалить',style:'destructive',onPress:()=>void nativeAction(async()=>{await removeSkill(item.manifest.name);await refreshSkills();})}])}>Удалить</Button></View></List.Accordion>)}
    </Card.Content></Card>
+   {section('ФОНОВОЕ ВЫПОЛНЕНИЕ')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <View style={styles.counter}><Text variant="titleMedium" style={{flex:1}}>Уведомление активной задачи</Text><Switch disabled={locked||!agentModeStore.ready} value={agentModeStore.foregroundTasks} onValueChange={v=>agentModeStore.setForegroundTasks(v)}/></View>
+     <Text variant="bodySmall">Экспериментальный foreground service для запущенной пользователем задачи и кнопка остановки в уведомлении. Разрешите уведомления Android. Не гарантирует работу JavaScript при блокировке экрана или остановке процесса. Незавершённые внешние команды не запускаются повторно.</Text>
+   </Card.Content></Card>
    {section('ЖУРНАЛ ЗАПУСКОВ')}
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <Text variant="titleMedium">Последние задачи</Text>
