@@ -115,6 +115,8 @@ export interface AgentRunOptions {
   executionPolicy?: {deniedMessage: string; unknownMessage?: string};
   /** Keep a short schema list for local Agent mode. */
   toolDiscovery?: boolean;
+  skills?: import('./Skills').SkillSession;
+  onHook?: (event:import('./Skills').HookEvent,count:number)=>void;
   /** Explicit web-only search preflight; never enables a disabled tool. */
   searchGuard?: boolean;
   memory?: import('./AgentMemory').AgentMemory;

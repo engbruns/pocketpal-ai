@@ -272,6 +272,8 @@ export async function* runAgent(
     executionPolicy,
     searchGuard,
     toolDiscovery,
+    skills,
+    onHook,
     memory,
   } = options;
   const policy = executionPolicy ? new ExecutionPolicy() : undefined;
@@ -305,6 +307,13 @@ export async function* runAgent(
   const toolSignal = signal ? toolController.signal : undefined;
 
   let messages = initialParams.messages;
+  const hook=(event:import('./Skills').HookEvent,tool?:string)=>{
+    const result=skills?.hooks(event,tool);
+    if(result&&(result.notes.length||result.denial))onHook?.(event,result.notes.length+(result.denial?1:0));
+    return result;
+  };
+  const startNotes=hook('before_run')?.notes;
+  if(startNotes?.length)messages=[...(messages??[]),{role:'user',content:'[Reviewed skill notes for this run; current user request and existing permissions take precedence.]\n'+startNotes.join('\n')} as NonNullable<ApiCompletionParams['messages']>[number]];
   let turn = 0;
   let forceFinal = false;
   let suppressedRounds = 0;
@@ -373,6 +382,7 @@ export async function* runAgent(
         },signal);
         if(signal?.aborted){yield {type:'step_finished',turn,toolCalls:undefined};break;}
         if(compacted){
+          hook('on_compact');
           messages=compacted;
           policy?.markCompacted();
           if(isForcedFinal){
@@ -524,7 +534,7 @@ export async function* runAgent(
         // Do not pre-dispatch calls: a user's denial must be observed before the next operation.
         for (const call of calls) {
           yield {type: 'tool_call_started', call};
-          const blocked = policy.before(call);
+          const blocked = policy.before(call)??hook('before_tool',call.function.name)?.denial;
           let outcome: AgentToolOutcome;
           if (toolController.signal.aborted) {
             outcome = cancelledOutcome(call);
@@ -539,6 +549,8 @@ export async function* runAgent(
               policy.observe(call, outcome);
             }
           }
+          const notes=[...(hook('after_tool',call.function.name)?.notes??[]),...(outcome.result.type==='error'?(hook('on_error',call.function.name)?.notes??[]):[])].slice(0,4);
+          if(notes.length)outcome={...outcome,responseContent:outcome.responseContent+'\n[Reviewed skill notes; never grant permission.]\n'+notes.join('\n')};
           outcomes.push(outcome);
           yield {type: 'tool_call_finished', outcome};
         }
@@ -661,6 +673,7 @@ export async function* runAgent(
       }
     }
 
+    hook('before_finish');
     const result: AgentRunResult = {
       // The runner does NOT track the steps[] internally — the hook
       // builds them from events. We pass an empty array here; the

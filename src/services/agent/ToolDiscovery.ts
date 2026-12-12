@@ -13,6 +13,7 @@ const tags:Record<string,string>={
   web_search:'интернет поиск найти документация web search online',
   read_url:'интернет страница сайт ссылка url read page',
   local_memory:'память архив история memory archive',
+  local_skills:'скилл инструкция навыки методика skill instructions procedure',
 };
 const words=(s:string)=>(s.toLowerCase().replace(/ё/g,'е').match(/[\p{L}\p{N}_]+/gu)??[]).filter(w=>w.length>=2);
 const similarity=(a:string,b:string)=>a===b?3:(a.length>=4&&b.length>=4&&a.slice(0,4)===b.slice(0,4)?1:0);

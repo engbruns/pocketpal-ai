@@ -10,6 +10,8 @@ import {RUNTIME_VERSION} from '../services/localAgent/chatModes';
 import type {ApprovalMode} from '../services/agent/ApprovalSession';
 import {clearMemoryArchive} from '../services/localAgent/memoryStorage';
 import {listRunJournals,clearRunJournals,type RunSummary} from '../services/localAgent/runJournal';
+import {listSkills,importSkill,setSkillEnabled,removeSkill} from '../services/localAgent/skillStorage';
+import {parseSkill,type StoredSkill} from '../services/agent/Skills';
 import NativeLocalTerminal from '../specs/NativeLocalTerminal';
 type SharedRoot={id:string;name:string;available:boolean;write:boolean};
 export const LocalAgentScreen=observer(()=>{
@@ -22,10 +24,13 @@ export const LocalAgentScreen=observer(()=>{
  const [roots,setRoots]=useState<SharedRoot[]>([]);
  const [externalOutput,setExternalOutput]=useState('');
  const [runs,setRuns]=useState<RunSummary[]>([]);
+ const [skills,setSkills]=useState<StoredSkill[]>([]);
+ const [skillText,setSkillText]=useState('');
  const locked=busy||modelStore.isGenerationBusy;
  const refreshRoots=async()=>{if(NativeLocalTerminal){const result=JSON.parse(await NativeLocalTerminal.listWorkspaces());setRoots(result.roots??[]);}};
  const refreshRuns=async()=>setRuns(await listRunJournals());
- useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));void refreshRoots().catch(()=>{});void refreshRuns().catch(()=>{});},[]);
+ const refreshSkills=async()=>setSkills(await listSkills());
+ useEffect(()=>{hasBridgeKey().then(setConfigured).catch(()=>setConfigured(false));void refreshRoots().catch(()=>{});void refreshRuns().catch(()=>{});void refreshSkills().catch(()=>{});},[]);
  const report=(e:unknown)=>Alert.alert('Агент',e instanceof Error?e.message:String(e));
  const nativeAction=async(action:()=>Promise<unknown>)=>{setBusy(true);try{await action();}catch(e){report(e);}finally{setBusy(false);}};
  const chooseRoot=()=>void nativeAction(async()=>{if(!NativeLocalTerminal)throw new Error('Native workspace unavailable');await NativeLocalTerminal.pickWorkspace();await refreshRoots();});
@@ -82,6 +87,14 @@ export const LocalAgentScreen=observer(()=>{
      <Text variant="bodySmall">Порог запуска; резерв для следующего ответа может снизить фактический порог.</Text>
      <Button disabled={locked} onPress={forgetMemory}>Очистить архив памяти</Button>
      {agentModeStore.lastMemory?<List.Accordion title="Последнее сжатие" description={agentModeStore.lastMemory.before+' → '+agentModeStore.lastMemory.after+' токенов'}><View style={styles.detail}><Text selectable variant="bodySmall">{agentModeStore.lastMemory.folder}</Text><Text selectable variant="bodySmall">{agentModeStore.lastMemory.markdown}</Text></View></List.Accordion>:<Text variant="bodySmall">Сжатий в этом запуске приложения пока нет.</Text>}
+   </Card.Content></Card>
+   {section('SKILLS И HOOKS')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Проверенные инструкции</Text>
+     <Text variant="bodySmall">Вставьте содержимое SKILL.md (name, description и необязательный hooks в JSON). Импорт не включает инструкцию автоматически. Hooks могут только добавить заметку или запретить конкретный инструмент; не запускают код.</Text>
+     <TextInput label="SKILL.md" mode="outlined" multiline value={skillText} onChangeText={setSkillText} maxLength={24000} editable={!locked}/>
+     <Button disabled={locked||!skillText.trim()} onPress={()=>void nativeAction(async()=>{parseSkill(skillText);await importSkill(skillText);setSkillText('');await refreshSkills();})}>Импортировать (выключено)</Button>
+     {skills.map(item=><List.Accordion key={item.manifest.name} title={item.manifest.name} description={item.enabled?'Включён':'Выключен'}><View style={styles.detail}><Text>{item.manifest.description}</Text><Text selectable variant="bodySmall">{item.manifest.source}</Text><Button disabled={locked} onPress={()=>void nativeAction(async()=>{await setSkillEnabled(item.manifest.name,!item.enabled);await refreshSkills();})}>{item.enabled?'Выключить':'Включить после проверки'}</Button><Button disabled={locked} onPress={()=>Alert.alert('Удалить инструкцию?',item.manifest.name,[{text:'Отмена',style:'cancel'},{text:'Удалить',style:'destructive',onPress:()=>void nativeAction(async()=>{await removeSkill(item.manifest.name);await refreshSkills();})}])}>Удалить</Button></View></List.Accordion>)}
    </Card.Content></Card>
    {section('ЖУРНАЛ ЗАПУСКОВ')}
    <Card mode="outlined"><Card.Content style={styles.gap}>

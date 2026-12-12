@@ -8,6 +8,8 @@ import {ApprovalSession} from '../services/agent/ApprovalSession';
 import {AgentMemory} from '../services/agent/AgentMemory';
 import {saveMemoryCheckpoint} from '../services/localAgent/memoryStorage';
 import {RunJournal} from '../services/localAgent/runJournal';
+import {listSkills} from '../services/localAgent/skillStorage';
+import {SkillSession} from '../services/agent/Skills';
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {allowedTools,WEB_NAMES} from '../services/localAgent/chatModes';
 import type {JinjaFormattedChatResult} from 'llama.rn';
@@ -897,6 +899,11 @@ export const useChatSession = (
       palTalents.push(memory.name);
       cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),memory.toToolDefinition()];
     }
+    const skills=modes.agent&&local?new SkillSession(await listSkills().catch(e=>{console.warn('Skill catalogue unavailable',e);return [];}),new Set(palTalents)):undefined;
+    if(skills?.available){
+      palTalents.push(skills.name);
+      cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),skills.toToolDefinition()];
+    }
     const tools =
       (cleanCompletionParams.tools as ToolDefinition[] | undefined) ?? [];
     if (localDevRun) NativeDevCenter?.record('run tools=' + tools.length + ' allowed=' + palTalents.length);
@@ -946,11 +953,13 @@ export const useChatSession = (
         maxTurns,
         searchGuard: modes.web && !modes.agent,
         toolDiscovery: modes.agent && local,
+        skills: skills?.available?skills:undefined,
+        onHook: (event,count)=>NativeDevCenter?.record('hook='+event+' notes='+count),
         memory,
         executionPolicy: localDevRun ? {deniedMessage: uiStore.language === 'ru' ? 'Операция отменена по вашему отказу. Дальнейшие действия по этой задаче остановлены. Ранее выполненные операции не отменены.' : 'Operation declined. No further actions will be performed for this task. Earlier completed operations were not undone.', unknownMessage: uiStore.language === 'ru' ? 'Результат внешней операции неизвестен. Агент остановил дальнейшие действия. Проверьте состояние внешней программы перед повторным запуском.' : 'External operation outcome is unknown. Further actions stopped; verify the external program before retrying.'} : undefined,
         talentLookup: name => {
           if(!palTalents.includes(name))return undefined;
-          const handler=name===memory?.name?memory:talentRegistry.get(name);
+          const handler=name===memory?.name?memory:name===skills?.name?skills:talentRegistry.get(name);
           if(!handler)return undefined;
           const selected=WEB_NAMES.includes(name)?reviewWebRequest(handler):handler;
           return localDevRun ? {
