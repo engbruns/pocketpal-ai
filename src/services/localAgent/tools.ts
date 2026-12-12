@@ -7,6 +7,7 @@ import NativeLocalTerminal from '../../specs/NativeLocalTerminal';
 import type {TalentEngine, TalentExecuteContext, TalentResult, ToolDefinition, EffectEvidence} from '../talents/types';
 import {wrapUntrusted} from '../talents/untrustedContent';
 import {workspacePath} from './path';
+import {workspacePage} from './workspacePage';
 import {commandProbe,commandTimeout} from '../agent/ExternalCommands';
 import type {ApprovalSession, ApprovalScope} from '../agent/ApprovalSession';
 
@@ -174,8 +175,8 @@ const settings: Record<string, string> = {
 export class SharedWorkspaceEngine implements TalentEngine {
   readonly name='local_shared_workspace';
   toToolDefinition(){
-    return schema(this.name,'Use user-selected Android document-tree roots. List/stat/read text, create new files/folders, stream hash/copy/rename/move regular files without overwrite or deletion. Batch rename via dry run, paged preview, approved apply. SAF paths are not shell paths.',
-      {action:enumArg(['roots','list','stat','read','mkdir','write_new','hash','copy','rename','move','batch_plan','batch_preview','batch_apply']),root_id:text,path:text,content:text,destination:text,prefix:text,sort:enumArg(['modified','name']),filter:enumArg(['images','all_files']),start:{type:'integer'},digits:{type:'integer'},plan_id:text,offset:{type:'integer'}});
+    return schema(this.name,'Use user-selected Android document-tree roots. List directory pages (use next_offset and snapshot_token), stat/read text, create new files/folders, stream hash/copy/rename/move regular files without overwrite or deletion. Batch rename via dry run, paged preview, approved apply. SAF paths are not shell paths.',
+      {action:enumArg(['roots','list','stat','read','mkdir','write_new','hash','copy','rename','move','batch_plan','batch_preview','batch_apply']),root_id:text,path:text,content:text,destination:text,prefix:text,sort:enumArg(['modified','name']),filter:enumArg(['images','all_files']),start:{type:'integer'},digits:{type:'integer'},plan_id:text,offset:{type:'integer'},limit:{type:'integer',minimum:1,maximum:80},snapshot_token:text});
   }
   execute(args:Record<string,unknown>,ctx?:TalentExecuteContext){
     return serial(async()=>{
@@ -188,6 +189,7 @@ export class SharedWorkspaceEngine implements TalentEngine {
       if(!/^[a-f0-9-]{36}$/.test(root))throw new Error('Choose a root id returned by roots');
       const path=workspacePath(args.path===''?'.':args.path,['list','stat','batch_plan','batch_preview','batch_apply'].includes(action));
       let content:unknown=action==='write_new'?args.content:'';
+      if(action==='list')content=workspacePage(args);
       if(['copy','rename','move'].includes(action))content=JSON.stringify({destination:workspacePath(args.destination)});
       if(action==='batch_plan')content=JSON.stringify({prefix:args.prefix,start:args.start,digits:args.digits,sort:args.sort,filter:args.filter});
       if(action==='batch_preview'||action==='batch_apply')content=JSON.stringify({plan_id:args.plan_id,offset:args.offset});

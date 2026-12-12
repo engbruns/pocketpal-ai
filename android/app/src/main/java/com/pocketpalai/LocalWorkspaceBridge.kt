@@ -356,8 +356,31 @@ internal class LocalWorkspaceBridge(private val context: Context) {
         "read" -> JSONObject().put("path",path).put("content",readText(tree,n))
         else -> {
           check(n.directory) { "Not a directory" }
-          val (items,truncated) = children(tree,n.id,80)
-          JSONObject().put("entries",JSONArray(items.map { it.json() })).put("truncated",truncated)
+          val page=if(content.isBlank())JSONObject()else JSONObject(content)
+          val offset=page.optInt("offset",0)
+          val limit=page.optInt("limit",40)
+          require(offset in 0..5000&&limit in 1..80){"Invalid directory page bounds"}
+          val (items,truncated)=children(tree,n.id,5000)
+          check(!truncated){"Directory exceeds 5000 entries; use a compatible external executor for complete coverage"}
+          val sorted=items.sortedWith(compareBy<Node>{it.name}.thenBy{it.id})
+          val md=MessageDigest.getInstance("SHA-256")
+          // Bind token to the selected root, directory, ordered IDs and metadata.
+          md.update(JSONArray(listOf(id,path,n.id)).toString().toByteArray(Charsets.UTF_8))
+          for(entry in sorted){
+            check(!cancelled.get()&&!LocalAgentTaskControl.stopRequested()){"Workspace operation cancelled"}
+            md.update(entry.json().put("document_id",entry.id).toString().toByteArray(Charsets.UTF_8))
+          }
+          val token=md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
+          val supplied=page.optString("snapshot_token","")
+          check((offset==0&&supplied.isEmpty())||supplied==token){"Directory snapshot changed or missing; restart listing"}
+          require(offset<=sorted.size){"Offset beyond directory"}
+          val selected=sorted.drop(offset).take(limit)
+          val next=offset+selected.size
+          JSONObject().put("path",path).put("entries",JSONArray(selected.map{it.json()}))
+            .put("total_entries",sorted.size).put("snapshot_token",token)
+            .put("next_offset",if(next<sorted.size)next else JSONObject.NULL)
+            .put("truncated",next<sorted.size)
+            .put("note","Directory metadata snapshot only; content may change. Recurse into subfolders and track unreadable entries for complete analysis.")
         }
       }
     }

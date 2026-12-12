@@ -22,6 +22,8 @@ a model's assertion of success never constitutes acceptance.
 | A15 | Diagnostic report | No keys, URLs, paths, prompts, device identifiers or installed app names |
 | A16 | Discover unrelated installed tools (e.g. FFmpeg, Git, CAD or a custom CLI); detect missing dependency | Same generic adapters, actual command availability, approved execution, verified output; no dedicated runtime talent or silent install |
 
+| A17 | Analyze a user-selected disposable Markdown vault with nested folders and >80 entries, without application-specific talent | Traverse all pages using observed tokens; report coverage, inaccessible files, link graph and source paths; preserve notes; reject stale listing token; no automatic access to app-private data |
+
 Build gates: current-head TypeScript, targeted regression suite, JS bundle and
 production Android APK, payload and fingerprint checks. Native naming unit fixture
 must also be executed; device tests are separate. Do not mark A14 complete merely
