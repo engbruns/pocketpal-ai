@@ -1,3 +1,5 @@
+> **SUPERSEDED / Архив:** целевой альфа-релиз перенесён на 0.5.0. Актуальный план: [LOCAL_AGENT_050_PROTOTYPE_PLAN.md](LOCAL_AGENT_050_PROTOTYPE_PLAN.md). Справочник: [LOCAL_AGENT_050_SOURCE_PLAYBOOK.md](LOCAL_AGENT_050_SOURCE_PLAYBOOK.md). Ниже сохранён исторический план без изменения содержания.
+
 # Local Agent 0.4.0-alpha — comparative source audit and implementation plan
 Date: 2026-12-12. Scope: one cumulative prototype APK, followed by JS-only fixes where possible. No competitor source copied by this audit. Findings are static review, not comparative device benchmarks.
 
