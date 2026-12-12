@@ -46,3 +46,25 @@ describe('SearchGuard explicit web requests',()=>{
     expect(SearchGuard.from(messages('Найди в интернете документацию и создай файл'))).toBeUndefined();
   });
 });
+
+
+describe('MYRMECOLOGY-002 — phone follow-up, explicit web mode',()=>{
+  it('recognizes the exact user request without the words "in the internet"',()=>{
+    const guard=SearchGuard.from(messages('Найди кто такой а.а. Захаров и чем он известен в мирмекологии'))!;
+    expect(guard.nextQuery()).toBe('а.а. Захаров мирмекологии');
+    guard.observe(hit('А.А. Захаров — эпидемиолог','Микробиология и микология'));
+    expect(guard.unresolved).toBe(true);
+    expect(guard.nextQuery()).toContain('мирмекологии');
+    guard.observe(hit('Анатолий Александрович Захаров','Российский мирмеколог'));
+    expect(guard.unresolved).toBe(false);
+  });
+  it('preserves spaced initials and accepts a correction to the short lookup',()=>{
+    const guard=SearchGuard.from(messages('Найди кто такой А. А. Захаров в мирмекологии','Не микробиологии а мирмекологии'))!;
+    expect(guard.nextQuery()).toContain('А. А. Захаров');
+    expect(guard.nextQuery()).not.toContain('микробиологии');
+  });
+  it('does not auto-route ordinary questions or requests with device actions',()=>{
+    expect(SearchGuard.from(messages('Кто такой Захаров?'))).toBeUndefined();
+    expect(SearchGuard.from(messages('Найди кто такой Захаров и создай файл'))).toBeUndefined();
+  });
+});
