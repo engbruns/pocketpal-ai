@@ -8,6 +8,7 @@ import {ApprovalSession} from '../services/agent/ApprovalSession';
 import {AgentMemory} from '../services/agent/AgentMemory';
 import {saveMemoryCheckpoint} from '../services/localAgent/memoryStorage';
 import {RunJournal} from '../services/localAgent/runJournal';
+import NativeLocalTerminal from '../specs/NativeLocalTerminal';
 import {listSkills} from '../services/localAgent/skillStorage';
 import {SkillSession} from '../services/agent/Skills';
 import {agentModeStore} from '../services/localAgent/modeStore';
@@ -1225,6 +1226,8 @@ export const useChatSession = (
       } else {
         await addSystemMessage(`${l10n.chat.completionFailed}${errorMessage}`);
       }
+    } finally {
+      if(modes.agent&&local)try{await NativeLocalTerminal?.disarmScreen();}catch(e){console.warn('Screen scope cleanup failed',e);}
     }
     return undone;
   };
@@ -1244,6 +1247,7 @@ export const useChatSession = (
     } else {
       stopsBeforeLease.current += 1;
     }
+    NativeLocalTerminal?.disarmScreen().catch(()=>{});
     // Stop any in-flight TTS so buffered audio doesn't keep playing
     // after the user tapped Stop.
     ttsStore.stop('stop_press').catch(err => {

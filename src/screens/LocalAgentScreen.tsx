@@ -23,6 +23,8 @@ export const LocalAgentScreen=observer(()=>{
  const [output,setOutput]=useState('');
  const [roots,setRoots]=useState<SharedRoot[]>([]);
  const [externalOutput,setExternalOutput]=useState('');
+ const [screenPackage,setScreenPackage]=useState('');
+ const [screenState,setScreenState]=useState('');
  const [runs,setRuns]=useState<RunSummary[]>([]);
  const [skills,setSkills]=useState<StoredSkill[]>([]);
  const [skillText,setSkillText]=useState('');
@@ -125,6 +127,17 @@ export const LocalAgentScreen=observer(()=>{
      {roots.map(root=><View key={root.id} style={styles.detail}><Text>{root.name}</Text><Text selectable variant="bodySmall">{root.id}</Text><Text variant="bodySmall">{!root.available?'Доступ потерян':root.write?'Чтение и создание':'Только чтение'}</Text><Button disabled={locked} onPress={()=>revokeRoot(root.id)}>Отключить</Button></View>)}
      <Button mode="contained" disabled={locked||!NativeLocalTerminal} onPress={chooseRoot}>Подключить папку</Button>
      <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(refreshRoots)}>Обновить список</Button>
+   </Card.Content></Card>
+   {section('УПРАВЛЕНИЕ ПРИЛОЖЕНИЯМИ')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Accessibility (экспериментально)</Text>
+     <Text variant="bodySmall">Разрешение Android включается только вручную. Затем выберите точный package одного приложения (для первого теста — калькулятор). Агент сможет читать видимые узлы и нажимать их в течение пяти минут, не выходя из выбранного приложения. Завершение задачи отзывает доступ. Не используйте для паролей, оплаты или системных разрешений.</Text>
+     <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(async()=>{await NativeLocalTerminal?.openAccessibilitySettings();})}>Открыть настройки Accessibility</Button>
+     <TextInput label="Package приложения" mode="outlined" autoCorrect={false} autoCapitalize="none" value={screenPackage} onChangeText={setScreenPackage} editable={!locked}/>
+     <Button disabled={locked||!screenPackage.trim()||!NativeLocalTerminal} onPress={()=>Alert.alert('Разрешить управление одним приложением?',screenPackage+'\nЧтение интерфейса, нажатия, прокрутка и ввод текста на пять минут; до окончания ближайшей задачи.',[{text:'Отмена',style:'cancel'},{text:'Разрешить',onPress:()=>void nativeAction(async()=>{if(NativeLocalTerminal)setScreenState(await NativeLocalTerminal.armScreen(screenPackage.trim()));})}])}>Разрешить на одну задачу</Button>
+     <Button disabled={!NativeLocalTerminal} onPress={()=>void nativeAction(async()=>{if(NativeLocalTerminal)setScreenState(await NativeLocalTerminal.disarmScreen());})}>Немедленно отозвать доступ</Button>
+     <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(async()=>{if(NativeLocalTerminal)setScreenState(await NativeLocalTerminal.screenStatus());})}>Проверить состояние</Button>
+     {screenState?<Text selectable variant="bodySmall">{screenState}</Text>:null}
    </Card.Content></Card>
    {section('ВНЕШНИЕ ИСПОЛНИТЕЛИ')}
    <Card mode="outlined"><Card.Content style={styles.gap}>

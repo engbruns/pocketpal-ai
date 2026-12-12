@@ -86,6 +86,17 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
       } catch(e:Exception) { if(autopie.compareAndSet(call,null))promise.reject("AUTOPIE",e.message,e) }
     }
   }
+  override fun screenStatus(promise:Promise) = LocalScreenService.status(promise)
+  override fun armScreen(packageName:String,promise:Promise) = LocalScreenService.arm(ctx,packageName,promise)
+  override fun disarmScreen(promise:Promise) = LocalScreenService.disarm(promise)
+  override fun screenOp(action:String,snapshot:String,node:String,value:String,promise:Promise) = LocalScreenService.operation(action,snapshot,node,value,promise)
+  override fun openAccessibilitySettings(promise:Promise) {
+    val activity=ctx.currentActivity ?: run {promise.reject("NO_ACTIVITY","Open the app first");return}
+    activity.runOnUiThread{
+      try{activity.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));promise.resolve("{\"opened\":true}")}
+      catch(e:Exception){promise.reject("SETTINGS",e.message,e)}
+    }
+  }
   private val commands = mapOf(
     "date" to listOf("/system/bin/date"),
     "uname" to listOf("/system/bin/uname", "-a"),

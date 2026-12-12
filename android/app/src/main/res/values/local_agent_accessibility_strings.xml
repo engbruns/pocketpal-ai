@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_agent_accessibility_label">Local Agent — scoped app control</string>
+    <string name="local_agent_accessibility_description">Allows the local agent to inspect and interact with a user-selected app for a short session. No passive screen recording. Disable or revoke scope at any time. Authentication, payments and system permissions must be handled manually.</string>
+</resources>

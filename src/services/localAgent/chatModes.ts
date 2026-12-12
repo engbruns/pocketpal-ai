@@ -1,6 +1,6 @@
 import type {Pal} from '../../types/pal';
 export type Modes = {agent:boolean; web:boolean};
-export const LOCAL_NAMES = ['local_workspace','local_device','local_terminal','local_termux','local_shared_workspace','local_android','local_autopie'];
+export const LOCAL_NAMES = ['local_workspace','local_device','local_terminal','local_termux','local_shared_workspace','local_android','local_autopie','local_screen'];
 export const WEB_NAMES = ['web_search','read_url'];
 export function defaults(pal?: Pal|null): Modes {
   return {agent:pal?.parameters?.localAgentMode==='agent',

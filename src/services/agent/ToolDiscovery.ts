@@ -7,6 +7,7 @@ const tags:Record<string,string>={
   local_shared_workspace:'saf документы подключенная папка фото фотографии хранилище shared external folder',
   local_device:'аккумулятор батарея заряд память устройство телефон android battery device storage',
   local_android:'открыть приложение приложения package usb esp32 микроконтроллер контроллер launch apps',
+  local_screen:'экран интерфейс калькулятор нажать кнопка поле прокрутить accessibility screen ui tap calculator',
   local_terminal:'терминал команда ядро linux uname shell terminal',
   local_termux:'termux python bash скрипт питон программа код execute',
   local_autopie:'autopie сценарий рецепт автоматизация workflow recipe',

@@ -10,7 +10,7 @@ import {workspacePath} from './path';
 import type {ApprovalSession, ApprovalScope} from '../agent/ApprovalSession';
 
 export const ROOT = FS.DocumentDirectoryPath + '/LocalAgent';
-export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 'local_termux', 'local_shared_workspace', 'local_android', 'local_autopie'] as const;
+export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 'local_termux', 'local_shared_workspace', 'local_android', 'local_autopie', 'local_screen'] as const;
 export const isLocalTool = (name: string) => (TOOL_NAMES as readonly string[]).includes(name);
 const KEY = 'local_agent_bridge';
 const size = (s: string) => Buffer.byteLength(s, 'utf8');
@@ -186,6 +186,33 @@ export class SharedWorkspaceEngine implements TalentEngine {
       const result=await NativeLocalTerminal.workspaceOp(root,action,path,content);
       check(ctx?.signal);
       return ok(JSON.parse(result));
+    });
+  }
+}
+export class ScreenEngine implements TalentEngine {
+  readonly name='local_screen';
+  toToolDefinition(){
+    return schema(this.name,'Inspect a user-armed Android app and act on exact nodes in its current snapshot. Read snapshot first. Each action requires fresh snapshot id and node id. Never handle credentials, payments or system permissions. Action accepted is not task verification.',
+      {action:enumArg(['status','snapshot','click','long_click','set_text','scroll_forward','scroll_backward']),snapshot_id:text,node_id:text,value:text});
+  }
+  execute(args:Record<string,unknown>,ctx?:TalentExecuteContext){
+    return serial(async()=>{
+      check(ctx?.signal);
+      if(!NativeLocalTerminal)throw new Error('Screen adapter unavailable');
+      if(args.action==='status')return ok(JSON.parse(await NativeLocalTerminal.screenStatus()));
+      if(args.action==='snapshot')return ok(JSON.parse(await NativeLocalTerminal.screenOp('snapshot','','','')));
+      const action=String(args.action??'');
+      if(!['click','long_click','set_text','scroll_forward','scroll_backward'].includes(action)||
+         typeof args.snapshot_id!=='string'||typeof args.node_id!=='string')throw new Error('Read snapshot and choose exact node');
+      const value=action==='set_text'?args.value:'';
+      if(typeof value!=='string'||value.length>500)throw new Error('Expected short non-sensitive text');
+      // Scope was explicitly armed by the user in settings for this app
+      // and is independently checked by native service on every action.
+      const result=JSON.parse(await NativeLocalTerminal.screenOp(action,args.snapshot_id,args.node_id,value));
+      check(ctx?.signal);
+      if(result.status==='unknown')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Action accepted but screen outcome unknown. Verify manually.',errorCode:'external_unknown'};
+      if(result.status!=='observed')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Screen action not accepted.'};
+      return ok(result);
     });
   }
 }

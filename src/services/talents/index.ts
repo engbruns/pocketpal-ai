@@ -1,4 +1,4 @@
-import {WorkspaceEngine, DeviceEngine, TerminalEngine, TermuxEngine, SharedWorkspaceEngine, AndroidInventoryEngine, AutoPieEngine} from '../localAgent/tools';
+import {WorkspaceEngine, DeviceEngine, TerminalEngine, TermuxEngine, SharedWorkspaceEngine, AndroidInventoryEngine, AutoPieEngine, ScreenEngine} from '../localAgent/tools';
 import {RenderHtmlEngine} from './RenderHtmlEngine';
 import {CalculateEngine} from './CalculateEngine';
 import {DatetimeEngine} from './DatetimeEngine';
@@ -58,7 +58,7 @@ export function registerDefaultTalents(): void {
     return;
   }
   talentRegistry.register(new RenderHtmlEngine());
-  for (const engine of [new WorkspaceEngine(), new DeviceEngine(), new TerminalEngine(), new TermuxEngine(), new SharedWorkspaceEngine(), new AndroidInventoryEngine(), new AutoPieEngine()]) talentRegistry.register(engine);
+  for (const engine of [new WorkspaceEngine(), new DeviceEngine(), new TerminalEngine(), new TermuxEngine(), new SharedWorkspaceEngine(), new AndroidInventoryEngine(), new AutoPieEngine(), new ScreenEngine()]) talentRegistry.register(engine);
   talentRegistry.register(new CalculateEngine());
   talentRegistry.register(new DatetimeEngine());
   const searchAccess = createSearchAccess();
