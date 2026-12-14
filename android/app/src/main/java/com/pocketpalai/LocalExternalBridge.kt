@@ -52,7 +52,8 @@ internal object LocalExternalBridge {
         .putExtra("com.termux.RUN_COMMAND_PATH","/data/data/com.termux/files/usr/bin/" + language)
         .putExtra("com.termux.RUN_COMMAND_ARGUMENTS",arrayOf("-c",source))
         .putExtra("com.termux.RUN_COMMAND_BACKGROUND",true)
-        .putExtra("pendingIntent",callback)
+        // RUN_COMMAND_SERVICE extra, not TERMUX_SERVICE.EXTRA_PENDING_INTENT.
+        .putExtra("com.termux.RUN_COMMAND_PENDING_INTENT",callback)
       try {
         context.startService(command)
       } catch (e: Exception) {
