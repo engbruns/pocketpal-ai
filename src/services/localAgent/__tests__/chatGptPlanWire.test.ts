@@ -1,4 +1,4 @@
-import {planBody,planResult} from '../../../api/chatGptPlanWire';
+import {planBody,planResult,planReasoningGroup} from '../../../api/chatGptPlanWire';
 describe('ChatGPT plan Responses adapter',()=>{
   it('uses stateless streaming input and namespaced client tools, omitting chat-only params',()=>{
     const body=planBody('actual-slug',{messages:[{role:'system',content:'rules'},{role:'user',content:'test'}],temperature:0.2,n_predict:100,tools:[{type:'function',function:{name:'local_device',description:'device',parameters:{type:'object'}}}]} as any);
@@ -20,4 +20,14 @@ describe('ChatGPT plan Responses adapter',()=>{
   it('does not send tools for forced text-only completion',()=>{
     expect(planBody('m',{messages:[{role:'user',content:'test'}],tool_choice:'none',tools:[{type:'function',function:{name:'local_device'}}]} as any)).not.toHaveProperty('tools');
   });
+});
+
+it('retains encrypted reasoning only with exactly matching context and calls',()=>{
+  const first=planBody('m',{messages:[{role:'user',content:'test'}]} as any);
+  const response={status:'completed',output:[{type:'reasoning',id:'rs_1',summary:[],encrypted_content:'opaque'}, {type:'function_call',name:'local_device',arguments:'{}',call_id:'call_1'}]};
+  const r=planResult(response);const group=planReasoningGroup(first.input,response,r)!;
+  const messages=[{role:'user',content:'test'},{role:'assistant',content:'',tool_calls:r.tool_calls},{role:'tool',tool_call_id:'call_1',content:'observed'}];
+  expect(planBody('m',{messages} as any,[group]).input[1]).toMatchObject({type:'reasoning',encrypted_content:'opaque'});
+  expect(planBody('m',{messages:[{role:'user',content:'other'},...messages.slice(1)]} as any,[group]).input.some(x=>x.type==='reasoning')).toBe(false);
+  expect(r).not.toHaveProperty('reasoning_content');
 });

@@ -2893,7 +2893,7 @@ class ModelStore {
           serverId: selected.serverId,
           serverName: server.name,
           remoteModelId: selected.remoteModelId,
-          modelName: selected.remoteModelId,
+          modelName: selected.serverId===CHATGPT_PLAN_SERVER?(serverStore.serverModels.get(selected.serverId)?.find(m=>m.id===selected.remoteModelId)?.display_name??selected.remoteModelId):selected.remoteModelId,
         }),
       );
     }

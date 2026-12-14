@@ -3,7 +3,10 @@ export const CHATGPT_PLAN_SERVER='chatgpt-plan';
 const namespace='pocketpal';
 /** Responses preview: no Chat Completions endpoint, no unsupported sampling or
  * storage fields. Tool execution remains in the existing AgentRunner. */
-export function planBody(model:string,params:ApiCompletionParams){
+export type PlanReasoningGroup={prefix:string;calls:string;items:unknown[]};
+// Only reattach encrypted reasoning to an exact matching prior input prefix
+// and tool-call set in the live engine. Never expose it in the transcript.
+export function planBody(model:string,params:ApiCompletionParams,groups:PlanReasoningGroup[]=[]){
   const input:any[]=[];
   const raw=params as any;
   const calls=new Set<string>();
@@ -18,6 +21,10 @@ export function planBody(model:string,params:ApiCompletionParams){
     }
     if(m.role!=='user'&&m.role!=='assistant')throw Error('Unsupported ChatGPT plan message');
     if(typeof m.content!=='string'&&m.content!==null&&m.content!==undefined)throw Error('ChatGPT plan alpha supports text only');
+    if(m.role==='assistant'&&m.tool_calls?.length){
+      const group=groups.find(g=>g.prefix===JSON.stringify(input)&&g.calls===JSON.stringify(m.tool_calls.map((tc:any)=>[tc.id,tc.function?.name,tc.function?.arguments])));
+      if(group)input.push(...group.items);
+    }
     if(m.content)input.push({role:m.role,content:m.content});
     for(const tc of m.tool_calls??[]){
       if(m.role!=='assistant'||!tc.id||calls.has(tc.id)||!tc.function?.name)throw Error('Invalid function call history');
@@ -49,4 +56,11 @@ export function planResult(r:any):CompletionResult{
   const content=chunks.join('\n');
   if(!content&&!tool_calls.length)throw Error('Empty completed ChatGPT response');
   return {text:content,content,tool_calls:tool_calls.length?tool_calls:undefined,stopped_eos:true,tokens_predicted:r.usage?.output_tokens,tokens_evaluated:r.usage?.input_tokens};
+}
+
+export function planReasoningGroup(input:unknown[],response:any,result:CompletionResult):PlanReasoningGroup|undefined{
+  if(!result.tool_calls?.length)return undefined;
+  const items=response.output.filter((item:any)=>item.type==='reasoning'&&typeof item.encrypted_content==='string'&&item.encrypted_content.length>0).map((item:any)=>({type:'reasoning',id:item.id,summary:Array.isArray(item.summary)?item.summary:[],encrypted_content:item.encrypted_content}));
+  if(!items.length||JSON.stringify(items).length>1024*1024)return undefined;
+  return {prefix:JSON.stringify(input),calls:JSON.stringify(result.tool_calls.map(tc=>[tc.id,tc.function.name,tc.function.arguments])),items};
 }

@@ -484,6 +484,7 @@ export interface ServerConfig {
  */
 export interface RemoteModelInfo {
   id: string;
+  display_name?:string;
   object: string;
   owned_by: string;
   status?: {value?: string; args?: string[]};
