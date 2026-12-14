@@ -4,7 +4,7 @@
 export function commandProbe(value:unknown):string{
   if(!Array.isArray(value)||value.length<1||value.length>20||
      value.some(v=>typeof v!=='string'||!/^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,79}$/.test(v)))
-    throw Error('Expected 1–20 executable basenames, without paths or shell syntax');
+    throw Error('Invalid direct_probe arguments: expected 1–20 executable basenames in commands array, e.g. {"action":"direct_probe","commands":["python","git"]}. No probe executed.');
   const names=[...new Set(value as string[])];
   return [
     'for name in '+names.map(n=>"'"+n+"'").join(' ')+'; do',

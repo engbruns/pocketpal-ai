@@ -179,6 +179,7 @@ export const ChatInput = observer(
     const currentActivePal = palStore.pals.find(pal => pal.id === activePalId);
     const modes=agentModeStore.getModes(chatSessionStore.activeSessionId,currentActivePal);
     const localModel=modelStore.activeModel?.origin!==ModelOrigin.REMOTE;
+    const deviceModeAvailable=localModel||agentModeStore.cloudDeviceEnabled;
     const modesLocked=!agentModeStore.ready||modelStore.isGenerationBusy||!!isStopVisible;
     const updateMode=(key:'agent'|'web')=>agentModeStore.setModes(chatSessionStore.activeSessionId,{...modes,[key]:!modes[key]});
 
@@ -598,7 +599,7 @@ export const ChatInput = observer(
                 )}
 
                 {onPalBtnPress && modeButton('tune', ru ? 'Настройки чата' : 'Chat settings', !!isPickerVisible, false, onPalBtnPress, 'pal-selector')}
-                {modeButton('robot-outline', ru ? 'Агентный режим' : 'Agent mode', modes.agent && localModel, modesLocked || !localModel, () => updateMode('agent'), 'chat-agent-toggle')}
+                {modeButton('robot-outline', ru ? 'Агентный режим' : 'Agent mode', modes.agent && deviceModeAvailable, modesLocked || !deviceModeAvailable, () => updateMode('agent'), 'chat-agent-toggle')}
                 {modeButton('web', ru ? 'Интернет-поиск' : 'Web search', modes.web, modesLocked, () => updateMode('web'), 'chat-web-toggle')}
                 {showThinkingToggle && !isCameraActive && modeButton(
                   'brain',

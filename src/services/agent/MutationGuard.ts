@@ -6,7 +6,7 @@ import type {AgentToolCall} from '../../utils/types';
 export function explicitReadOnly(text:string):boolean{
   const s=text.trim().toLowerCase();
   if(/(?:не\s+(?:изменяй|меняй|перезаписывай|записывай|удаляй|создавай)|только\s+(?:чтение|прочитай)|без\s+изменений|read.only|do not (?:modify|write|change|delete))/iu.test(s))return true;
-  const startsRead=/^(?:пожалуйста[,\s]+)?(?:прочитай|прочт[иь]|read\b|inspect\b|hash\b)/iu.test(s);
+  const startsRead=/^(?:пожалуйста[,\s]+)?(?:попробуй\s+|try to\s+)?(?:прочитай|прочитать|прочт[иь]|read\b|inspect\b|hash\b)/iu.test(s);
   const fileCheck=/^(?:пожалуйста[,\s]+)?(?:покажи|вычисли|проверь|show\b|verify\b)/iu.test(s)&&/(?:файл|хеш|sha-?256|file\b|hash\b|checksum\b)/iu.test(s);
   if(!startsRead&&!fileCheck)return false;
   // Mixed requests are handled by ordinary approval unless explicitly read-only.

@@ -5,7 +5,7 @@ import * as Keychain from 'react-native-keychain';
 import {Buffer} from 'buffer';
 import NativeLocalTerminal from '../../specs/NativeLocalTerminal';
 import type {TalentEngine, TalentExecuteContext, TalentResult, ToolDefinition, EffectEvidence} from '../talents/types';
-import {wrapUntrusted} from '../talents/untrustedContent';
+import {wrapUntrustedTool as wrapUntrusted} from '../talents/untrustedContent';
 import {workspacePath} from './path';
 import {workspacePage} from './workspacePage';
 import {effectiveWorkspace,sharedRoot,PRIVATE_WORKSPACE,workspaceInventory,type WorkspaceRootInfo} from './workspaceSelection';
@@ -76,6 +76,25 @@ export function confirm(title: string, detail: string, signal?: AbortSignal, app
       {text: 'Разрешить', onPress: () => finish('allow')},
     ], {cancelable: true, onDismiss: cancel});
   });
+}
+/** Remote model gets actual tool output only after the user has approved
+ * this exact call. Separate gate from the executor's own permission checks.
+ * No grants or automatic approvals at this boundary. */
+export function reviewCloudTool(handler:TalentEngine):TalentEngine {
+  return {
+    name:handler.name,
+    toToolDefinition:()=>handler.toToolDefinition(),
+    async execute(args,ctx){
+      if(!ctx?.signal)return err('Cloud tool requires an active cancellable task.');
+      try{
+        const detail=JSON.stringify(args);
+        if(detail.length>16000)return err('Cloud tool arguments exceed review limit; split the request.');
+        await confirm('Облачный агент: '+handler.name,'Выполнить этот вызов и передать его результат выбранной удалённой модели? Результат может содержать данные телефона.\n\n'+detail,ctx.signal);
+        check(ctx.signal);
+      }catch(e){return err(e);}
+      return handler.execute(args,ctx);
+    },
+  };
 }
 const text = {type: 'string'};
 const enumArg = (values: string[]) => ({type: 'string', enum: values});
@@ -158,7 +177,7 @@ export class WorkspaceEngine implements TalentEngine {
   readonly name = 'local_workspace';
   constructor(private readonly defaultRoot=PRIVATE_WORKSPACE){}
   toToolDefinition() {
-    return schema(this.name, 'List, read, hash, write and create folders in the user-selected default workspace. Relative paths only. location reports the actual root, selected primary root and all connected SAF folders. For a specific additional folder use local_shared_workspace with its returned root_id. Do not invent other folders or installed programs. Explicit workspace=private accesses internal app storage; find by basename is private-only, for shared folders use paged list. Shared writes create new files only with separate consent; private replacement keeps backup. Never silently change root.',
+    return schema(this.name, 'List, read, hash, write and create folders in the user-selected default workspace. Relative paths only. location reports the actual root, selected primary root and all connected SAF folders. For a specific additional folder use local_shared_workspace with its returned root_id. Do not invent other folders or installed programs. Explicit workspace=private accesses internal app storage; find by basename is private-only, for shared folders use paged list. Shared writes create new files only with separate consent; private replacement keeps backup. For copy/rename/move of SAF files use local_shared_workspace, never simulate them by writing invented text. Never silently change root.',
       {action: enumArg(['location','list','find','read','write','mkdir','hash']), workspace:enumArg(['default','private']),path: text, name: text, content: text,offset:{type:'integer'},limit:{type:'integer',minimum:1,maximum:80},snapshot_token:text});
   }
   execute(args: Record<string, unknown>, ctx?: TalentExecuteContext):Promise<TalentResult> {
@@ -436,7 +455,7 @@ async function bridge(payload: Record<string,unknown>, signal?: AbortSignal, tim
 export class TermuxEngine implements TalentEngine {
   readonly name='local_termux';
   toToolDefinition() {
-    return schema(this.name,'Universal Termux executor. direct_probe checks arbitrary executable names in the actual shell; direct_bash/direct_python run user-approved source, including calling installed CLI programs and their documented options. Optional timeout_seconds 10–600. Use approved installation commands only if needed and supported; no automatic installation. status/list/find/read/write/run_python use the optional legacy bridge. No sandbox or guaranteed cancellation; unknown completion must not be replayed.',
+    return schema(this.name,'Universal Termux executor. direct_probe requires commands: ["python","git"] (executable basenames only; no shell arguments); direct_bash/direct_python require content: a string of Bash/Python source, not commands. direct_status checks native access. Invalid arguments do not mean a program is missing. direct_bash/direct_python run user-approved source, including calling installed CLI programs and their documented options. Optional timeout_seconds 10–600. Use approved installation commands only if needed and supported; no automatic installation. status/list/find/read/write/run_python use the optional legacy bridge. No sandbox or guaranteed cancellation; unknown completion must not be replayed.',
       {action:enumArg(['status','list','find','read','write','run_python','direct_status','direct_probe','direct_python','direct_bash']),path:text,name:text,content:text,commands:{type:'array',items:{type:'string'},maxItems:20},timeout_seconds:{type:'integer',minimum:10,maximum:600}});
   }
   execute(args: Record<string,unknown>,ctx?:TalentExecuteContext) {
@@ -452,7 +471,7 @@ export class TermuxEngine implements TalentEngine {
           if(!NativeLocalTerminal)throw new Error('Direct Termux adapter unavailable');
           const probing=args.action==='direct_probe';
           const source=probing?commandProbe(args.commands):args.content;
-          if(typeof source!=='string'||!source.trim()||size(source)>8000)throw new Error('Expected script source up to 8 KB');
+          if(typeof source!=='string'||!source.trim()||size(source)>8000)throw new Error('Invalid arguments: direct_python/direct_bash require content (script string up to 8 KB), not commands. Nothing executed.');
           const language=args.action==='direct_python'?'python':'bash';
           const timeout=commandTimeout(args.timeout_seconds);
           await confirm(probing?'Проверить наличие программ в Termux?':'Запустить '+language+' в Termux?','Выполняется с разрешениями Termux, без изоляции. Таймаут ожидания: '+timeout+' сек. Остановка чата может не остановить процесс.\n\n'+source,signal,ctx?.approval,'external.command');

@@ -6,9 +6,12 @@ export function defaults(pal?: Pal|null): Modes {
   return {agent:pal?.parameters?.localAgentMode==='agent',
     web:pal?.parameters?.localAgentMode==='web'||!!pal?.pact?.talents?.some(t=>WEB_NAMES.includes(t.name))};
 }
-export function allowedTools(pal:Pal|null|undefined,modes:Modes,local:boolean): string[] {
+// First cloud/device POC: no screen control, AutoPie, arbitrary Pal talents or external MCP.
+export const CLOUD_DEVICE_NAMES=['local_workspace','local_shared_workspace','local_device','local_terminal','local_termux','local_android'];
+export function allowedTools(pal:Pal|null|undefined,modes:Modes,local:boolean,cloudDeviceEnabled=false): string[] {
+  if(!local&&modes.agent&&cloudDeviceEnabled)return [...CLOUD_DEVICE_NAMES,...(modes.web?WEB_NAMES:[])];
   const ordinary=(pal?.pact?.talents??[]).map(t=>t.name).filter(n=>!LOCAL_NAMES.includes(n)&&!WEB_NAMES.includes(n));
   return [...new Set([...ordinary,...(modes.agent&&local?LOCAL_NAMES:[]),...(modes.web?WEB_NAMES:[])])];
 }
-export const RUNTIME_VERSION='0.5.0-alpha';
+export const RUNTIME_VERSION='0.5.1-alpha';
 export const clampTurns=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)?Math.max(3,Math.min(20,Math.round(n))):8;

@@ -106,6 +106,11 @@ export const LocalAgentScreen=observer(()=>{
      <Text variant="bodySmall">{agentModeStore.approvalMode==='manual'?'Запрос разрешения перед изменениями.':agentModeStore.approvalMode==='auto'?'Новые файлы и папки во внутренней директории — автоматически. Замена файлов требует разрешения.':'Создание и замена файлов во внутренней директории — автоматически, с резервной копией. Режим сбрасывается после перезапуска.'}</Text>
      <Text variant="bodySmall">Для поиска и чтения страниц можно выдать разрешение до конца задачи. Python и внешние изменения требуют индивидуального подтверждения.</Text>
    </Card.Content></Card>
+   {section('ОБЛАЧНЫЙ АГЕНТ — ЭКСПЕРИМЕНТ')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <View style={styles.counter}><Text variant="titleMedium" style={{flex:1}}>Инструменты телефона для удалённой модели</Text><Switch value={agentModeStore.cloudDeviceEnabled} disabled={locked||!agentModeStore.ready} onValueChange={v=>{if(locked||modelStore.isGenerationBusy)return;if(!v){agentModeStore.setCloudDeviceEnabled(false);return;}Alert.alert('Разрешить облачный агент?', 'Выбранному удалённому провайдеру отправляются сообщения чата и результаты разрешённых инструментов, включая содержимое файлов и stdout. Используйте новый тестовый чат и пустые тестовые папки, без ключей и личных данных. Каждый вызов подтверждается отдельно. Доступ отключается после перезапуска.',[{text:'Отмена',style:'cancel'},{text:'Включить эксперимент',onPress:()=>{if(!modelStore.isGenerationBusy)agentModeStore.setCloudDeviceEnabled(true);}}]);}}/></View>
+     <Text variant="bodySmall">Добавьте OpenAI-совместимый сервер в меню моделей, выберите удалённую модель с tool calling, затем включите режим агента в новом чате. Отдельная тарификация API возможна. Это не авторизация Codex или ChatGPT. Файлы, диагностика, Termux, Android и USB-инвентаризация — с индивидуальным согласием. Accessibility, AutoPie, внешние MCP и консультации в облачном POC не включены.</Text>
+   </Card.Content></Card>
    {section('ПАМЯТЬ АГЕНТА')}
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <View style={styles.counter}><Text variant="titleMedium" style={{flex:1}}>Автоматическое сжатие</Text><Switch value={agentModeStore.memoryEnabled} disabled={locked||!agentModeStore.ready} onValueChange={v=>agentModeStore.setMemoryEnabled(v)}/></View>

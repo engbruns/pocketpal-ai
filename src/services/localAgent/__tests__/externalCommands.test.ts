@@ -15,3 +15,11 @@ describe('generic external executor discovery',()=>{
     for(const n of [9,601,NaN,10.5,'100'])expect(()=>commandTimeout(n)).toThrow();
   });
 });
+
+describe('native RUN_COMMAND callback contract',()=>{
+  it('uses the public Termux pending intent extra, not its internal service key',()=>{
+    const source=require('fs').readFileSync('android/app/src/main/java/com/pocketpalai/LocalExternalBridge.kt','utf8');
+    expect(source).toContain('.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT",callback)');
+    expect(source).not.toContain('.putExtra("pendingIntent",callback)');
+  });
+});

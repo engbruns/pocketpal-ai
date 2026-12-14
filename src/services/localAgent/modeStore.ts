@@ -13,6 +13,9 @@ class ModeStore {
   approvalMode:ApprovalMode='manual';
   memoryEnabled=true;
   foregroundTasks=false;
+  // Deliberately session-process only: disabled after app restart.
+  cloudDeviceEnabled=false;
+  setCloudDeviceEnabled(value:boolean){if(this.ready)this.cloudDeviceEnabled=value;}
   defaultWorkspace=PRIVATE_WORKSPACE;
   consultMode:'off'|'local'|'remote'='off';
   consultModel='';
