@@ -8,7 +8,7 @@ import type {TalentEngine, TalentExecuteContext, TalentResult, ToolDefinition, E
 import {wrapUntrusted} from '../talents/untrustedContent';
 import {workspacePath} from './path';
 import {workspacePage} from './workspacePage';
-import {effectiveWorkspace,sharedRoot,PRIVATE_WORKSPACE} from './workspaceSelection';
+import {effectiveWorkspace,sharedRoot,PRIVATE_WORKSPACE,workspaceInventory,type WorkspaceRootInfo} from './workspaceSelection';
 import {commandProbe,commandTimeout} from '../agent/ExternalCommands';
 import type {ApprovalSession, ApprovalScope} from '../agent/ApprovalSession';
 
@@ -158,12 +158,24 @@ export class WorkspaceEngine implements TalentEngine {
   readonly name = 'local_workspace';
   constructor(private readonly defaultRoot=PRIVATE_WORKSPACE){}
   toToolDefinition() {
-    return schema(this.name, 'List, read, hash, write and create folders in the user-selected default workspace. Relative paths only. location reports the actual root. Explicit workspace=private accesses internal app storage; find by basename is private-only, for shared folders use paged list. Shared writes create new files only with separate consent; private replacement keeps backup. Never silently change root.',
+    return schema(this.name, 'List, read, hash, write and create folders in the user-selected default workspace. Relative paths only. location reports the actual root, selected primary root and all connected SAF folders. For a specific additional folder use local_shared_workspace with its returned root_id. Do not invent other folders or installed programs. Explicit workspace=private accesses internal app storage; find by basename is private-only, for shared folders use paged list. Shared writes create new files only with separate consent; private replacement keeps backup. Never silently change root.',
       {action: enumArg(['location','list','find','read','write','mkdir','hash']), workspace:enumArg(['default','private']),path: text, name: text, content: text,offset:{type:'integer'},limit:{type:'integer',minimum:1,maximum:80},snapshot_token:text});
   }
   execute(args: Record<string, unknown>, ctx?: TalentExecuteContext):Promise<TalentResult> {
     let root:string;
     try{root=effectiveWorkspace(this.defaultRoot,args.workspace);}catch(e){return Promise.resolve(err(e));}
+    if(args.action==='location')return serial(async()=>{
+      check(ctx?.signal);
+      let roots:WorkspaceRootInfo[]|null=null;
+      try{
+        if(NativeLocalTerminal){
+          const result=JSON.parse(await NativeLocalTerminal.listWorkspaces());
+          if(Array.isArray(result.roots))roots=result.roots;
+        }
+      }catch{/* inventory unavailable; do not claim there are no roots */}
+      check(ctx?.signal);
+      return ok(workspaceInventory(this.defaultRoot,root,ROOT,roots));
+    });
     if(root!==PRIVATE_WORKSPACE){
       if(args.action==='find')return Promise.resolve(err('Default is a shared folder; use paged list and recurse, or explicitly select private.'));
       const action=args.action==='write'?'write_new':args.action;

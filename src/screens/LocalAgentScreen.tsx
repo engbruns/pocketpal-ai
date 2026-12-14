@@ -39,7 +39,8 @@ export const LocalAgentScreen=observer(()=>{
  const [mcpUrl,setMcpUrl]=useState('');
  const [mcpToken,setMcpToken]=useState('');
  const [mcpEnabled,setMcpEnabled]=useState(false);
- const locked=busy||modelStore.isGenerationBusy;
+ const generationBusy=modelStore.isGenerationBusy;
+ const locked=busy||generationBusy;
  const refreshRoots=async()=>{if(NativeLocalTerminal){const result=JSON.parse(await NativeLocalTerminal.listWorkspaces());setRoots(result.roots??[]);}};
  const refreshRuns=async()=>setRuns(await listRunJournals());
  const refreshSkills=async()=>setSkills(await listSkills());
@@ -181,6 +182,8 @@ export const LocalAgentScreen=observer(()=>{
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <Text variant="titleMedium">Рабочие и дополнительные папки (SAF)</Text>
      <Text variant="bodySmall">Выберите папки через системный диалог. Чтение, создание, SHA-256, копирование и поддерживаемые провайдером перемещение/переименование. Пакетное переименование через предварительный план и журнал. Без перезаписи и удаления.</Text>
+     {locked?<Text variant="bodySmall" style={{color:theme.colors.onSurfaceVariant}}>{generationBusy?'Управление папками временно отключено: выполняется задача агента. Вернитесь в чат и дождитесь завершения или остановите генерацию.':'Выполняется настройка. Управление папками доступно после завершения операции.'}</Text>:!agentModeStore.ready?<Text variant="bodySmall">Загружаются настройки агента.</Text>:null}
+     <Text variant="bodySmall">Основная: {agentModeStore.defaultWorkspace==='private'?'Внутренняя папка':roots.find(r=>r.id===agentModeStore.defaultWorkspace)?.name??'Недоступна'}</Text>
      {roots.map(root=><View key={root.id} style={styles.detail}><Text>{root.name}{agentModeStore.defaultWorkspace===root.id?' · основная':''}</Text><Text selectable variant="bodySmall">{root.id}</Text><Text variant="bodySmall">{!root.available?'Доступ потерян':root.write?'Чтение и создание':'Только чтение'}</Text><Button disabled={locked||!root.available||!agentModeStore.ready||agentModeStore.defaultWorkspace===root.id} onPress={()=>void nativeAction(()=>agentModeStore.setDefaultWorkspace(root.id))}>Назначить основной</Button><Button disabled={locked} onPress={()=>revokeRoot(root.id)}>Отключить</Button></View>)}
      <Button mode="contained" disabled={locked||!NativeLocalTerminal} onPress={chooseRoot}>Подключить папку</Button>
      <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(refreshRoots)}>Обновить список</Button>

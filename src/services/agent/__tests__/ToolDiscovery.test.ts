@@ -15,6 +15,11 @@ describe('run-local discovery',()=>{
     expect(visible).not.toContain('secret');
     expect(visible.length).toBeLessThan(definitions.length);
   });
+  it('includes both workspace adapters for directory inventory',()=>{
+    const d=new ToolDiscovery(definitions,names,[{role:'user',content:'Какая рабочая директория сейчас выбрана основной? Какие дополнительные директории тебе доступны?'}]);
+    d.setActive([...names,'local_find_tools']);
+    expect(d.visible().map(x=>x.function.name)).toEqual(expect.arrayContaining(['local_workspace','local_shared_workspace']));
+  });
   it('offers general adapters for an unknown external program without granting tools',async()=>{
     const d=new ToolDiscovery(definitions,names,[{role:'user',content:'работа'}]);
     d.setActive([...names,'local_find_tools']);
