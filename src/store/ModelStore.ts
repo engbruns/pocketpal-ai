@@ -20,6 +20,7 @@ import {
   LocalCompletionEngine,
   OpenAICompletionEngine,
 } from '../api/completionEngines';
+import {CHATGPT_PLAN_SERVER,ChatGPTPlanCompletionEngine,planRequest,type PlanStatus} from '../api/chatGptPlan';
 
 import {uiStore, hfStore} from '.';
 import {serverStore} from './ServerStore';
@@ -2940,8 +2941,10 @@ class ModelStore {
       serverType,
     };
 
+    const planSession=model.serverId===CHATGPT_PLAN_SERVER?await planRequest<PlanStatus>('status'):undefined;
+    if(planSession&&!planSession.connected)throw Error('Connect your ChatGPT plan in Agent settings');
     runInAction(() => {
-      this.engine = hasRouter
+      this.engine = planSession?new ChatGPTPlanCompletionEngine(model.remoteModelId!,planSession.registration):hasRouter
         ? new OpenAICompletionEngine(endpoint, {
             ensureReady: (signal, options) =>
               routerStore.ensureReady(binding, signal, options),

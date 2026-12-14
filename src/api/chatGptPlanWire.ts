@@ -1,0 +1,52 @@
+import type {ApiCompletionParams,CompletionResult,ToolCall} from '../utils/completionTypes';
+export const CHATGPT_PLAN_SERVER='chatgpt-plan';
+const namespace='pocketpal';
+/** Responses preview: no Chat Completions endpoint, no unsupported sampling or
+ * storage fields. Tool execution remains in the existing AgentRunner. */
+export function planBody(model:string,params:ApiCompletionParams){
+  const input:any[]=[];
+  const raw=params as any;
+  const calls=new Set<string>();
+  for(const m of raw.messages??[]){
+    if(m.role==='system'||m.role==='developer'){
+      if(typeof m.content!=='string')throw Error('ChatGPT plan alpha supports text instructions only');
+      input.push({role:'developer',content:m.content});continue;
+    }
+    if(m.role==='tool'){
+      if(!calls.has(m.tool_call_id)||typeof m.content!=='string')throw Error('Unmatched tool result');
+      input.push({type:'function_call_output',call_id:m.tool_call_id,output:m.content});continue;
+    }
+    if(m.role!=='user'&&m.role!=='assistant')throw Error('Unsupported ChatGPT plan message');
+    if(typeof m.content!=='string'&&m.content!==null&&m.content!==undefined)throw Error('ChatGPT plan alpha supports text only');
+    if(m.content)input.push({role:m.role,content:m.content});
+    for(const tc of m.tool_calls??[]){
+      if(m.role!=='assistant'||!tc.id||calls.has(tc.id)||!tc.function?.name)throw Error('Invalid function call history');
+      calls.add(tc.id);
+      input.push({type:'function_call',call_id:tc.id,name:tc.function.name,namespace,arguments:tc.function.arguments});
+    }
+  }
+  const tools=(raw.tools??[]).map((t:any)=>{
+    if(t.type!=='function'||!t.function?.name)throw Error('Unsupported tool schema');
+    return {type:'function',name:t.function.name,description:t.function.description??'',parameters:t.function.parameters,strict:false};
+  });
+  return {model,input,store:false,stream:true,...(tools.length&&raw.tool_choice!=='none'?{tools:[{type:'namespace',name:namespace,description:'User-authorized PocketPal tools',tools}],tool_choice:'auto'}:{})};
+}
+export function planResult(r:any):CompletionResult{
+  if(r.status!=='completed'||!Array.isArray(r.output))throw Error('Incomplete ChatGPT response');
+  const chunks:string[]=[];const tool_calls:ToolCall[]=[];const ids=new Set<string>();
+  for(const item of r.output){
+    if(item.type==='message'){
+      for(const c of item.content??[]){
+        if(c.type==='output_text'&&typeof c.text==='string')chunks.push(c.text);
+        else if(c.type==='refusal'&&typeof c.refusal==='string')chunks.push(c.refusal);
+      }
+    }else if(item.type==='function_call'){
+      if((item.namespace&&item.namespace!==namespace)||typeof item.call_id!=='string'||!item.call_id||ids.has(item.call_id)||typeof item.name!=='string'||typeof item.arguments!=='string')throw Error('Invalid ChatGPT tool call');
+      JSON.parse(item.arguments);ids.add(item.call_id);
+      tool_calls.push({id:item.call_id,type:'function',function:{name:item.name,arguments:item.arguments}});
+    }else if(item.type!=='reasoning')throw Error('Unsupported ChatGPT response item: '+String(item.type));
+  }
+  const content=chunks.join('\n');
+  if(!content&&!tool_calls.length)throw Error('Empty completed ChatGPT response');
+  return {text:content,content,tool_calls:tool_calls.length?tool_calls:undefined,stopped_eos:true,tokens_predicted:r.usage?.output_tokens,tokens_evaluated:r.usage?.input_tokens};
+}

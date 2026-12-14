@@ -5,6 +5,7 @@ import {makePersistable} from 'mobx-persist-store';
 import * as Keychain from 'react-native-keychain';
 
 import {fetchModelsWithHeaders, testConnection} from '../api/openai';
+import {CHATGPT_PLAN_SERVER,planModels} from '../api/chatGptPlan';
 import {fetchServerProps, PROPS_TIMEOUT_MS} from '../api/llamaServer/props';
 import {
   ListDerivedCaps,
@@ -140,6 +141,10 @@ class ServerStore {
     return this.readCounter;
   }
 
+  // Dedicated provider; credentials are never stored as an ordinary API key.
+  enableChatGPTPlan(){
+    if(!this.servers.some(s=>s.id===CHATGPT_PLAN_SERVER))this.servers.push({id:CHATGPT_PLAN_SERVER,name:'ChatGPT plan',url:'https://api.openai.com/v1',serverType:'OpenAI'});
+  }
   // Actions
   addServer(config: Omit<ServerConfig, 'id'>): string {
     const id = `server-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -155,6 +160,7 @@ class ServerStore {
   }
 
   updateServer(id: string, updates: Partial<ServerConfig>): boolean {
+    if(id===CHATGPT_PLAN_SERVER)return false;
     const server = this.servers.find(s => s.id === id);
     if (!server) {
       return false;
@@ -336,7 +342,7 @@ class ServerStore {
     const {url} = server;
     try {
       const apiKey = await this.getApiKey(serverId);
-      const {models, hasModelsKey} = await fetchModelsWithHeaders(
+      const {models, hasModelsKey} = serverId===CHATGPT_PLAN_SERVER?{models:await planModels(),hasModelsKey:true}:await fetchModelsWithHeaders(
         url,
         apiKey,
         server.requestTimeoutMs,
@@ -519,6 +525,7 @@ class ServerStore {
     }
 
     const apiKey = await this.getApiKey(serverId);
+    if(serverId===CHATGPT_PLAN_SERVER){const result=await this.fetchModelsForServer(serverId);return {...result,modelCount:result.ok?(this.serverModels.get(serverId)?.length??0):0};}
     return testConnection(server.url, apiKey, server.requestTimeoutMs);
   }
 

@@ -1,11 +1,12 @@
 import React,{useEffect,useState} from 'react';
-import {Alert,ScrollView,StyleSheet,View,Share} from 'react-native';
+import {Alert,ScrollView,StyleSheet,View,Share,Linking} from 'react-native';
 import {Button,Card,Text,TextInput,List,RadioButton,Switch} from 'react-native-paper';
 import {observer} from 'mobx-react';
 import {useTheme} from '../hooks';
 import {modelStore,chatSessionStore} from '../store';
 import {mutationLocked,unlockMutations} from '../services/localAgent/mutationLock';
 import {serverStore} from '../store/ServerStore';
+import {CHATGPT_PLAN_SERVER,planRequest,cancelPlan,type PlanStatus} from '../api/chatGptPlan';
 import {ROOT,TerminalEngine,TERMINAL_HELP,DeviceEngine,saveBridgeKey,clearBridgeKey,hasBridgeKey} from '../services/localAgent/tools';
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {RUNTIME_VERSION} from '../services/localAgent/chatModes';
@@ -23,6 +24,10 @@ export const LocalAgentScreen=observer(()=>{
  const [key,setKey]=useState('');
  const [configured,setConfigured]=useState(false);
  const [busy,setBusy]=useState(false);
+ const [plan,setPlan]=useState<PlanStatus|null>(null);
+ const [planBusy,setPlanBusy]=useState(false);
+ const refreshPlan=async()=>setPlan(await planRequest<PlanStatus>('status'));
+ useEffect(()=>{void refreshPlan().catch(()=>{});},[]);
  const [command,setCommand]=useState('help');
  const [output,setOutput]=useState('');
  const [diagnostics,setDiagnostics]=useState('');
@@ -40,7 +45,7 @@ export const LocalAgentScreen=observer(()=>{
  const [mcpToken,setMcpToken]=useState('');
  const [mcpEnabled,setMcpEnabled]=useState(false);
  const generationBusy=modelStore.isGenerationBusy;
- const locked=busy||generationBusy;
+ const locked=busy||planBusy||generationBusy;
  const refreshRoots=async()=>{if(NativeLocalTerminal){const result=JSON.parse(await NativeLocalTerminal.listWorkspaces());setRoots(result.roots??[]);}};
  const refreshRuns=async()=>setRuns(await listRunJournals());
  const refreshSkills=async()=>setSkills(await listSkills());
@@ -105,6 +110,19 @@ export const LocalAgentScreen=observer(()=>{
      </RadioButton.Group>
      <Text variant="bodySmall">{agentModeStore.approvalMode==='manual'?'Запрос разрешения перед изменениями.':agentModeStore.approvalMode==='auto'?'Новые файлы и папки во внутренней директории — автоматически. Замена файлов требует разрешения.':'Создание и замена файлов во внутренней директории — автоматически, с резервной копией. Режим сбрасывается после перезапуска.'}</Text>
      <Text variant="bodySmall">Для поиска и чтения страниц можно выдать разрешение до конца задачи. Python и внешние изменения требуют индивидуального подтверждения.</Text>
+   </Card.Content></Card>
+   {section('ПОДПИСКА CHATGPT')}
+   <Card mode="outlined"><Card.Content style={styles.gap}>
+     <Text variant="titleMedium">Continue with ChatGPT</Text>
+     <Text variant="bodySmall">Официальный вход для open-source приложений. Использует доступные модели и лимиты подписки, без API-ключа. Токены хранятся на устройстве; история ChatGPT не импортируется.</Text>
+     <Text>{plan?.connected?'Подключено '+(plan.email||''):plan?.registered?'Требуется повторный вход':'Не подключено'}</Text>
+     <Button mode="contained" disabled={locked||!NativeLocalTerminal?.chatGptPlan} onPress={()=>{setPlanBusy(true);void (async()=>{try{const p=await planRequest<PlanStatus>('signin');setPlan(p);if(p.connected){serverStore.enableChatGPTPlan();const result=await serverStore.fetchModelsForServer(CHATGPT_PLAN_SERVER);if(!result.ok)throw Error(result.error||'Не удалось получить модели');}}catch(e){report(e);}finally{setPlanBusy(false);}})();}}>Continue with ChatGPT</Button>
+     {planBusy?<Button onPress={()=>void cancelPlan()}>Отменить вход / запрос</Button>:null}
+     <Button disabled={locked||!plan?.connected} onPress={()=>void nativeAction(async()=>{serverStore.enableChatGPTPlan();const result=await serverStore.fetchModelsForServer(CHATGPT_PLAN_SERVER);if(!result.ok)throw Error(result.error||'Не удалось получить модели');await refreshPlan();})}>Обновить модели подписки</Button>
+     {(serverStore.serverModels.get(CHATGPT_PLAN_SERVER)??[]).map(m=><Button key={m.id} disabled={locked||!plan?.connected||serverStore.userSelectedModels.some(x=>x.serverId===CHATGPT_PLAN_SERVER&&x.remoteModelId===m.id)} onPress={()=>serverStore.addUserSelectedModel(CHATGPT_PLAN_SERVER,m.id)}>Добавить {m.id} в выбор моделей</Button>)}
+     <Button disabled={locked} onPress={()=>void Linking.openURL('https://chatgpt.com/settings/usage').catch(report)}>Управление использованием</Button>
+     <Button disabled={locked||!plan?.registered} onPress={()=>void nativeAction(async()=>{const p=await planRequest<PlanStatus>('signout');setPlan(p);agentModeStore.setCloudDeviceEnabled(false);serverStore.removeServer(CHATGPT_PLAN_SERVER);if(!p.revocation_confirmed)Alert.alert('Выход','Локальные токены удалены. Удалённый отзыв не подтверждён; проверьте доступ приложения в ChatGPT.');})}>Выйти из ChatGPT</Button>
+     <Text variant="bodySmall">После добавления модели выберите её в новом чате и включите облачный агент ниже. Эксперимент: текст и клиентские инструменты; ответы отображаются по завершении шага.</Text>
    </Card.Content></Card>
    {section('ОБЛАЧНЫЙ АГЕНТ — ЭКСПЕРИМЕНТ')}
    <Card mode="outlined"><Card.Content style={styles.gap}>

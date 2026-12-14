@@ -18,6 +18,18 @@ import java.util.concurrent.atomic.AtomicInteger
 @ReactModule(name = NativeLocalTerminalSpec.NAME)
 class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLocalTerminalSpec(ctx) {
   private val executor = Executors.newSingleThreadExecutor()
+  private val planExecutor = Executors.newCachedThreadPool()
+  private val chatGptPlan = ChatGptPlanBridge(ctx)
+  override fun chatGptPlan(action:String,payload:String,promise:Promise){
+    planExecutor.execute {
+      try{promise.resolve(chatGptPlan.execute(action,payload).toString())}
+      catch(e:Exception){
+        val safe=e.message?.takeIf{it in setOf("Cancelled","ChatGPT connection busy","Connect your ChatGPT plan first","ChatGPT connection changed; reload model","Sign-in declined or incomplete","Sign-in expired","ChatGPT plan usage permission was not granted","Account mismatch; existing registration retained","No renewable ChatGPT session","ChatGPT authorization expired or revoked; sign in again","ChatGPT plan permission or model access denied","ChatGPT usage or rate limit reached; check Settings / Usage","ChatGPT plan usage unavailable or limit reached; check Settings / Usage","ChatGPT response did not complete","Stream ended without response.completed","Input exceeds alpha limit")||it.matches(Regex("OpenAI HTTP [0-9]{3}"))}
+        promise.reject("CHATGPT_PLAN",safe?:"ChatGPT plan operation failed; check network, authorization and device clock")
+      }
+    }
+  }
+  override fun cancelChatGptPlan(promise:Promise){chatGptPlan.cancel();promise.resolve("{}")}
   private val workspace = LocalWorkspaceBridge(ctx)
   private val picker = AtomicReference<Promise?>(null)
   private data class AutoPieCall(val requestCode:Int,val promise:Promise)
@@ -171,6 +183,8 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
     ctx.removeActivityEventListener(activityListener)
     picker.getAndSet(null)?.reject("CANCELLED","Native module closed")
     autopie.getAndSet(null)?.promise?.resolve(JSONObject().put("status","unknown").put("reason","Native module closed").toString())
+    chatGptPlan.cancel()
+    planExecutor.shutdownNow()
     executor.shutdownNow()
     super.invalidate()
   }

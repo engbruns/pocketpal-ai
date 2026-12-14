@@ -1,0 +1,23 @@
+import {planBody,planResult} from '../../../api/chatGptPlanWire';
+describe('ChatGPT plan Responses adapter',()=>{
+  it('uses stateless streaming input and namespaced client tools, omitting chat-only params',()=>{
+    const body=planBody('actual-slug',{messages:[{role:'system',content:'rules'},{role:'user',content:'test'}],temperature:0.2,n_predict:100,tools:[{type:'function',function:{name:'local_device',description:'device',parameters:{type:'object'}}}]} as any);
+    expect(body).toMatchObject({model:'actual-slug',store:false,stream:true,input:[{role:'developer',content:'rules'},{role:'user',content:'test'}],tools:[{type:'namespace',name:'pocketpal',tools:[{name:'local_device',strict:false}]}]});
+    expect(body).not.toHaveProperty('temperature');expect(body).not.toHaveProperty('max_output_tokens');
+  });
+  it('maps verified completed function calls and sends matching tool outputs in next turn',()=>{
+    const r=planResult({status:'completed',output:[{type:'function_call',namespace:'pocketpal',name:'local_device',arguments:'{"action":"battery"}',call_id:'call_1'}]});
+    expect(r.tool_calls?.[0].id).toBe('call_1');
+    const body=planBody('m',{messages:[{role:'user',content:'test'},{role:'assistant',content:'',tool_calls:r.tool_calls},{role:'tool',tool_call_id:'call_1',content:'actual'}]} as any);
+    expect(body.input).toContainEqual({type:'function_call_output',call_id:'call_1',output:'actual'});
+    expect(body.input).toContainEqual({type:'function_call',call_id:'call_1',name:'local_device',namespace:'pocketpal',arguments:'{"action":"battery"}'});
+  });
+  it('rejects incomplete response, unknown namespace and orphan tool output',()=>{
+    expect(()=>planResult({status:'incomplete',output:[]})).toThrow();
+    expect(()=>planResult({status:'completed',output:[{type:'function_call',namespace:'foreign',call_id:'x',name:'local_device',arguments:'{}'}]})).toThrow();
+    expect(()=>planBody('m',{messages:[{role:'tool',tool_call_id:'x',content:'orphan'}]} as any)).toThrow();
+  });
+  it('does not send tools for forced text-only completion',()=>{
+    expect(planBody('m',{messages:[{role:'user',content:'test'}],tool_choice:'none',tools:[{type:'function',function:{name:'local_device'}}]} as any)).not.toHaveProperty('tools');
+  });
+});
