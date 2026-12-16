@@ -107,6 +107,11 @@ internal class ChatGptPlanBridge(private val context:Context) {
       if(token!=null)conn.setRequestProperty("Authorization","Bearer $token")
       if(body!=null){conn.doOutput=true;conn.setRequestProperty("Content-Type",type);conn.outputStream.use{it.write(body.toByteArray(Charsets.UTF_8))}}
       val code=conn.responseCode
+      if(code !in 200..299 && url==tokenUrl){
+        val known=setOf("invalid_grant","invalid_client","invalid_request","invalid_scope","unauthorized_client","unsupported_grant_type","access_denied","server_error","temporarily_unavailable")
+        val oauthError=try{conn.errorStream?.use{JSONObject(String(bounded(it,16384),Charsets.UTF_8)).optString("error")}}catch(_:Exception){null}
+        throw IllegalStateException("OpenAI HTTP $code"+(if(oauthError in known)" "+oauthError else ""))
+      }
       if(code !in 200..299)throw IllegalStateException(when(code){401->"ChatGPT authorization expired or revoked; sign in again";403->"ChatGPT plan permission or model access denied";429->"ChatGPT usage or rate limit reached; check Settings / Usage";else->"OpenAI HTTP $code"})
       return conn.inputStream.use(read)
     }finally{connection.compareAndSet(conn,null);conn.disconnect()}
@@ -117,28 +122,28 @@ internal class ChatGptPlanBridge(private val context:Context) {
     require(jwt.length in 1..65536)
     val p=jwt.split(".");require(p.size==3)
     val header=JSONObject(String(decode(p[0]),Charsets.UTF_8))
-    require(header.getString("alg")=="RS256")
+    require(header.getString("alg")=="RS256"){"invalid_algorithm"}
     val keys=get("$issuer/.well-known/jwks.json").getJSONArray("keys")
     val matches=(0 until keys.length()).map{keys.getJSONObject(it)}.filter{it.optString("kid")==header.getString("kid")}
-    require(matches.size==1)
+    require(matches.size==1){"invalid_jwk"}
     val k=matches.single();require(k.getString("kty")=="RSA"&&k.optString("use","sig")=="sig"&&k.optString("alg","RS256")=="RS256")
     val modulus=BigInteger(1,decode(k.getString("n")));require(modulus.bitLength()>=2048)
     val pub=KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(modulus,BigInteger(1,decode(k.getString("e")))))
     val valid=Signature.getInstance("SHA256withRSA").run{initVerify(pub);update((p[0]+"."+p[1]).toByteArray(Charsets.US_ASCII));verify(decode(p[2]))}
-    require(valid){"Invalid identity signature"}
+    require(valid){"invalid_signature"}
     val claims=JSONObject(String(decode(p[1]),Charsets.UTF_8))
     val audience=claims.opt("aud")
     val audiences=if(audience is JSONArray)(0 until audience.length()).map{audience.getString(it)} else listOf(audience)
-    require(client in audiences&& (audiences.size==1||claims.optString("azp")==client))
-    if(claims.has("azp"))require(claims.optString("azp")==client)
+    require(client in audiences&& (audiences.size==1||claims.optString("azp")==client)){"invalid_audience"}
+    if(claims.has("azp"))require(claims.optString("azp")==client){"invalid_audience"}
     val now=System.currentTimeMillis()/1000
-    require(claims.getString("iss")==issuer&&claims.getString("sub").isNotBlank())
-    require(claims.getLong("exp")>now&&claims.getLong("iat")<=now+60&&claims.optLong("nbf",0)<=now+60)
-    if(expectedNonce!=null)require(constant(claims.getString("nonce"),expectedNonce))
+    require(claims.getString("iss")==issuer&&claims.getString("sub").isNotBlank()){"invalid_issuer"}
+    require(claims.getLong("exp")>now&&claims.getLong("iat")<=now+60&&claims.optLong("nbf",0)<=now+60){"invalid_expiry"}
+    if(expectedNonce!=null)require(constant(claims.optString("nonce"),expectedNonce)){"invalid_nonce"}
     return claims
   }
   private fun storeTokens(old:JSONObject,tokens:JSONObject,client:String,identity:JSONObject?,initial:Boolean):JSONObject{
-    require(tokens.optString("token_type").equals("Bearer",true)&&tokens.getString("access_token").isNotBlank())
+    require(tokens.optString("token_type").equals("Bearer",true)&&tokens.optString("access_token").isNotBlank()){"invalid_token_type"}
     val merged=JSONObject(old.toString())
     val newScope=tokens.optString("scope",if(initial)"" else old.optString("scope"))
     merged.put("scope",newScope);require(granted(merged)){"ChatGPT plan usage permission was not granted"}
@@ -149,7 +154,7 @@ internal class ChatGptPlanBridge(private val context:Context) {
     }
     val refresh=tokens.optString("refresh_token",if(initial)"" else old.optString("refresh_token"))
     require(refresh.isNotBlank()){"No renewable ChatGPT session"}
-    val expires=tokens.getLong("expires_in");require(expires in 1..2592000)
+    val expires=tokens.getLong("expires_in");require(expires in 1..2592000){"invalid_token_expiry"}
     merged.put("client_id",client).put("access_token",tokens.getString("access_token")).put("refresh_token",refresh)
       .put("expires_at",System.currentTimeMillis()+expires*1000)
     if(tokens.has("id_token"))merged.put("id_token",tokens.getString("id_token"))
@@ -167,6 +172,18 @@ internal class ChatGptPlanBridge(private val context:Context) {
     val out=java.io.ByteArrayOutputStream()
     while(true){val b=input.read();if(b==-1||b==10)break;require(out.size()<max);if(b!=13)out.write(b)}
     return String(out.toByteArray(),Charsets.UTF_8)
+  }
+  private fun <T> authStage(stage:String,block:()->T):T {
+    try{return block()}catch(e:Exception){
+      val reason=when(e){
+        is java.net.SocketTimeoutException -> "timeout"
+        is java.net.UnknownHostException -> "dns"
+        is javax.net.ssl.SSLException -> "tls"
+        is java.io.IOException -> "io"
+        else -> e.message?.takeIf{it.matches(Regex("OpenAI HTTP [0-9]{3}(?: [a-z_]+)?"))||it in setOf("Cancelled","invalid_signature","invalid_audience","invalid_issuer","invalid_expiry","invalid_nonce","invalid_algorithm","invalid_jwk","invalid_token_shape","ChatGPT plan usage permission was not granted","No renewable ChatGPT session","Account mismatch; existing registration retained","invalid_token_type","invalid_token_expiry")}?: "invalid_or_missing_data"
+      }
+      throw IllegalStateException("ChatGPT sign-in [$stage]: $reason")
+    }
   }
   private fun signIn():JSONObject{
     val old=load();val hostId=host(old);val registered=old.optString("client_id")
@@ -198,7 +215,7 @@ internal class ChatGptPlanBridge(private val context:Context) {
             client=uri.getQueryParameter("client_id")?:registered
             if(uri.getQueryParameter("error")!=null)code=""
           }
-          val message=if(match)"Return to PocketPal Agent to finish sign-in." else "Invalid callback."
+          val message=if(match)"Callback received. Return to PocketPal Agent to check whether token exchange and validation succeeded." else "Invalid callback."
           val body=message.toByteArray()
           try{s.getOutputStream().write(("HTTP/1.1 "+(if(match)"200 OK" else "400 Bad Request")+"\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: "+body.size+"\r\n\r\n").toByteArray());s.getOutputStream().write(body);s.getOutputStream().flush()}catch(_:Exception){}
           if(match){require(code.isNotBlank()){"Sign-in declined or incomplete"}}
@@ -208,11 +225,11 @@ internal class ChatGptPlanBridge(private val context:Context) {
       require(code.isNotBlank()){"Sign-in expired"}
       require(client.startsWith("oaiapp_")&&client.length<=256&&(registered.isBlank()||registered==client)){"Invalid issued client"}
       check()
-      old.put("client_id",client);save(old)
-      val tokens=exchange(mapOf("grant_type" to "authorization_code","client_id" to client,"code" to code,
-        "code_verifier" to verifier,"redirect_uri" to redirect,"resource" to resource))
-      val identity=verifyIdentity(tokens.getString("id_token"),client,oidcNonce)
-      return status(storeTokens(old,tokens,client,identity,true))
+      authStage("registration_save"){old.put("client_id",client);save(old)}
+      val tokens=authStage("token_exchange"){exchange(mapOf("grant_type" to "authorization_code","client_id" to client,"code" to code,
+        "code_verifier" to verifier,"redirect_uri" to redirect,"resource" to resource))}
+      val identity=authStage("identity_validation"){verifyIdentity(tokens.getString("id_token"),client,oidcNonce)}
+      return authStage("permission_and_storage"){status(storeTokens(old,tokens,client,identity,true))}
     }finally{socket.compareAndSet(listener,null);try{listener.close()}catch(_:Exception){}}
   }
   private fun signOut():JSONObject{
