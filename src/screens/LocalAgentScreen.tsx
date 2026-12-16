@@ -1,5 +1,5 @@
-import React,{useEffect,useState} from 'react';
-import {Alert,ScrollView,StyleSheet,View,Share,Linking} from 'react-native';
+import React,{useCallback,useEffect,useState} from 'react';
+import {Alert,AppState,ScrollView,StyleSheet,View,Share,Linking} from 'react-native';
 import {Button,Card,Text,TextInput,List,RadioButton,Switch} from 'react-native-paper';
 import {observer} from 'mobx-react';
 import {useTheme} from '../hooks';
@@ -26,8 +26,24 @@ export const LocalAgentScreen=observer(()=>{
  const [busy,setBusy]=useState(false);
  const [plan,setPlan]=useState<PlanStatus|null>(null);
  const [planBusy,setPlanBusy]=useState(false);
- const refreshPlan=async()=>setPlan(await planRequest<PlanStatus>('status'));
- useEffect(()=>{void refreshPlan().catch(()=>{});},[]);
+ const [planError,setPlanError]=useState('');
+ const refreshPlan=useCallback(async()=>{const p=await planRequest<PlanStatus>('status');setPlan(p);return p;},[]);
+ useEffect(()=>{
+   let active=true;
+   let timer:ReturnType<typeof setTimeout>|undefined;
+   const refresh=(attempt=0)=>{
+     if(!active)return;
+     void refreshPlan().catch(()=>{
+       if(active&&attempt<8&&AppState.currentState==='active')timer=setTimeout(()=>refresh(attempt+1),1000);
+     });
+   };
+   refresh();
+   const subscription=AppState.addEventListener('change',state=>{
+     if(timer)clearTimeout(timer);
+     if(state==='active')refresh();
+   });
+   return()=>{active=false;if(timer)clearTimeout(timer);subscription.remove();};
+ },[refreshPlan]);
  const [command,setCommand]=useState('help');
  const [output,setOutput]=useState('');
  const [diagnostics,setDiagnostics]=useState('');
@@ -116,7 +132,10 @@ export const LocalAgentScreen=observer(()=>{
      <Text variant="titleMedium">Continue with ChatGPT</Text>
      <Text variant="bodySmall">Официальный вход для open-source приложений. Использует доступные модели и лимиты подписки, без API-ключа. Токены хранятся на устройстве; история ChatGPT не импортируется.</Text>
      <Text>{plan?.connected?'Подключено '+(plan.email||''):plan?.registered?'Требуется повторный вход':'Не подключено'}</Text>
-     <Button mode="contained" disabled={locked||!NativeLocalTerminal?.chatGptPlan} onPress={()=>{setPlanBusy(true);void (async()=>{try{const p=await planRequest<PlanStatus>('signin');setPlan(p);if(p.connected){serverStore.enableChatGPTPlan();const result=await serverStore.fetchModelsForServer(CHATGPT_PLAN_SERVER);if(!result.ok)throw Error(result.error||'Не удалось получить модели');}}catch(e){report(e);}finally{setPlanBusy(false);}})();}}>Continue with ChatGPT</Button>
+     {planBusy?<Text variant="bodySmall">Вход выполняется: после подтверждения в браузере дождитесь проверки сессии.</Text>:null}
+     {planError?<Text selectable variant="bodySmall" style={{color:theme.colors.error}}>Ошибка ChatGPT: {planError}</Text>:null}
+     <Button mode="contained" disabled={locked||!NativeLocalTerminal?.chatGptPlan} onPress={()=>{setPlanError('');setPlanBusy(true);void (async()=>{try{const p=await planRequest<PlanStatus>('signin');setPlan(p);if(p.connected){serverStore.enableChatGPTPlan();const result=await serverStore.fetchModelsForServer(CHATGPT_PLAN_SERVER);if(!result.ok)throw Error(result.error||'Не удалось получить модели');}}catch(e){setPlanError(e instanceof Error?e.message:String(e));await refreshPlan().catch(()=>{});}finally{setPlanBusy(false);}})();}}>Continue with ChatGPT</Button>
+     <Button disabled={locked||!NativeLocalTerminal?.chatGptPlan} onPress={()=>void nativeAction(async()=>{setPlanError('');try{const p=await refreshPlan();if(p.connected){serverStore.enableChatGPTPlan();const result=await serverStore.fetchModelsForServer(CHATGPT_PLAN_SERVER);if(!result.ok)throw Error(result.error||'Не удалось получить модели');}}catch(e){setPlanError(e instanceof Error?e.message:String(e));}})}>Проверить состояние подключения</Button>
      {planBusy?<Button onPress={()=>void cancelPlan()}>Отменить вход / запрос</Button>:null}
      <Button disabled={locked||!plan?.connected} onPress={()=>void nativeAction(async()=>{serverStore.enableChatGPTPlan();const result=await serverStore.fetchModelsForServer(CHATGPT_PLAN_SERVER);if(!result.ok)throw Error(result.error||'Не удалось получить модели');await refreshPlan();})}>Обновить модели подписки</Button>
      {(serverStore.serverModels.get(CHATGPT_PLAN_SERVER)??[]).map(m=><Button key={m.id} disabled={locked||!plan?.connected||serverStore.userSelectedModels.some(x=>x.serverId===CHATGPT_PLAN_SERVER&&x.remoteModelId===m.id)} onPress={()=>serverStore.addUserSelectedModel(CHATGPT_PLAN_SERVER,m.id)}>Добавить {m.display_name||m.id} в выбор моделей</Button>)}
