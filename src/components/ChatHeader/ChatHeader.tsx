@@ -1,4 +1,8 @@
 import React from 'react';
+import {Linking, Pressable} from 'react-native';
+import {Menu, Text, Button} from 'react-native-paper';
+import {planUsageStore} from '../../api/chatGptPlanUsage';
+import {CHATGPT_PLAN_SERVER} from '../../api/chatGptPlanWire';
 import {Platform, View} from 'react-native';
 import {observer} from 'mobx-react';
 
@@ -11,11 +15,13 @@ import {
 } from 'react-native-safe-area-context';
 import {getDefaultHeaderHeight} from '@react-navigation/elements';
 import {useTheme} from '../../hooks';
-import {chatSessionStore} from '../../store';
+import {chatSessionStore, modelStore} from '../../store';
 import {HeaderLeft} from '../HeaderLeft';
 
 export const ChatHeader: React.FC = observer(() => {
   const theme = useTheme();
+  const [usageOpen,setUsageOpen]=React.useState(false);
+  const planActive=modelStore.activeModel?.serverId===CHATGPT_PLAN_SERVER;
 
   const insets = useSafeAreaInsets();
   const layout = useSafeAreaFrame();
@@ -41,6 +47,23 @@ export const ChatHeader: React.FC = observer(() => {
         <HeaderLeft />
         <ChatHeaderTitle />
       </View>
+      {planActive?<Menu visible={usageOpen} onDismiss={()=>setUsageOpen(false)} anchor={
+        <Pressable accessibilityRole="button" accessibilityLabel="Использование ChatGPT" onPress={()=>setUsageOpen(true)}
+          style={{width:36,height:36,borderRadius:18,borderWidth:2,borderColor:theme.colors.onSurfaceVariant,alignItems:'center',justifyContent:'center'}}>
+          <Text variant="labelMedium">—</Text>
+        </Pressable>
+      }>
+        <View style={{padding:14,width:240,gap:8}}>
+          <Text variant="titleSmall">Использование ChatGPT</Text>
+          <Text variant="bodySmall">Остаток квоты: недоступен в текущей интеграции</Text>
+          <Text variant="labelMedium">С начала запуска приложения</Text>
+          <Text variant="bodySmall">Завершённые ответы API: {planUsageStore.responses}</Text>
+          <Text variant="bodySmall">Вход: {planUsageStore.input.toLocaleString()} · выход: {planUsageStore.output.toLocaleString()}</Text>
+          {planUsageStore.withoutUsage>0?<Text variant="bodySmall">Без полной статистики: {planUsageStore.withoutUsage}</Text>:null}
+          <Text variant="bodySmall">Токены не равны процентам подписки.</Text>
+          <Button compact onPress={()=>{setUsageOpen(false);void Linking.openURL('https://chatgpt.com/settings/usage').catch(()=>{});}}>Управление лимитами</Button>
+        </View>
+      </Menu>:null}
       <HeaderRight />
     </View>
   );

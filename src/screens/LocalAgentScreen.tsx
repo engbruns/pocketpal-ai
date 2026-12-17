@@ -110,6 +110,7 @@ export const LocalAgentScreen=observer(()=>{
      <Text variant="titleMedium">Защита после отказа</Text>
      <Text variant="bodySmall">После остановки операции в чате сохраняется режим проверки без изменений. Чтение доступно; запись, внешнее исполнение и управление приложениями заблокированы до ручного снятия защиты. Новый чат независим.</Text>
      <Text>{refusalLocked?'Изменяющие действия в текущем чате заблокированы':'Дополнительный запрет в текущем чате не установлен'}</Text>
+      {refusalLocked?<Text variant="bodySmall" style={{color:theme.colors.error}}>Этот чат заблокирован для изменений после отказа. Для нового задания снимите запрет или откройте новый чат.</Text>:null}
      <Button disabled={locked||!activeChatId||!refusalLocked} onPress={()=>{if(!activeChatId)return;const id=activeChatId;Alert.alert('Снять запрет на изменения?','Разрешения на отдельные операции по-прежнему действуют. Отменённая задача не возобновляется автоматически. Отправьте новое поручение.',[{text:'Отмена',style:'cancel'},{text:'Снять запрет',onPress:()=>{if(modelStore.isGenerationBusy)return;void nativeAction(async()=>{await unlockMutations(id);setRefusalLocked(false);});}}]);}}>Снять запрет для текущего чата</Button>
    </Card.Content></Card>
    <Card mode="outlined"><Card.Content style={styles.gap}>

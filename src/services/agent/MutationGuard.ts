@@ -4,7 +4,14 @@ import type {AgentToolCall} from '../../utils/types';
  * natural-language permission classifier. The persistent refusal lock is
  * independent of language and applies even to ambiguous follow-ups. */
 export function explicitReadOnly(text:string):boolean{
-  const s=text.trim().toLowerCase();
+  let s=text.trim().toLowerCase();
+  // Protect existing files without accidentally blocking new test artifacts.
+  // Explicit read-only requests and persistent refusal locks remain independent.
+  const newArtifacts=/(?:создай|создать|создание|запиши|записать)\s+(?:и\s+изменение\s+)?(?:нов[а-яё]+|тестов[а-яё]+|отдельн[а-яё]+)\s+(?:тестов[а-яё]+\s+)?(?:файл[а-яё]*|папк[а-яё]*|директори[а-яё]*)|(?:create|write)\s+(?:a\s+)?(?:new|test|separate)\s+(?:test\s+)?(?:file|folder|directory)/iu.test(s);
+  if(newArtifacts){
+    s=s.replace(/не\s+(?:изменяй|меняй|перезаписывай|удаляй)\s+(?:существующие|исходные)\s+(?:пользовательские\s+)?файлы/giu,'protected-existing-files');
+    s=s.replace(/do not\s+(?:modify|change|overwrite|delete)\s+(?:any\s+)?(?:existing|original)\s+(?:user\s+)?files/giu,'protected-existing-files');
+  }
   if(/(?:не\s+(?:изменяй|меняй|перезаписывай|записывай|удаляй|создавай)|только\s+(?:чтение|прочитай)|без\s+изменений|read.only|do not (?:modify|write|change|delete))/iu.test(s))return true;
   const startsRead=/^(?:пожалуйста[,\s]+)?(?:попробуй\s+|try to\s+)?(?:прочитай|прочитать|прочт[иь]|read\b|inspect\b|hash\b)/iu.test(s);
   const fileCheck=/^(?:пожалуйста[,\s]+)?(?:покажи|вычисли|проверь|show\b|verify\b)/iu.test(s)&&/(?:файл|хеш|sha-?256|file\b|hash\b|checksum\b)/iu.test(s);

@@ -1,4 +1,5 @@
 import NativeLocalTerminal from '../specs/NativeLocalTerminal';
+import {planUsageStore} from './chatGptPlanUsage';
 import type {ApiCompletionParams,CompletionEngine,CompletionResult,CompletionStreamData} from '../utils/completionTypes';
 import type {RemoteModelInfo} from '../utils/types';
 import {planBody,planResult,planReasoningGroup,type PlanReasoningGroup} from './chatGptPlanWire';
@@ -21,6 +22,7 @@ export class ChatGPTPlanCompletionEngine implements CompletionEngine{
     this.stopped=false;
     const body=planBody(this.model,params,this.groups);
     const response=await planRequest<any>('response',{registration:this.registration,body});
+    planUsageStore.record(response?.usage);
     if(this.stopped)return {text:'',content:'',interrupted:true};
     const result=planResult(response);
     const group=planReasoningGroup(body.input,response,result);
