@@ -27,6 +27,7 @@ export const LocalAgentScreen=observer(()=>{
  const [plan,setPlan]=useState<PlanStatus|null>(null);
  const [planBusy,setPlanBusy]=useState(false);
  const [planError,setPlanError]=useState('');
+ const [planNetwork,setPlanNetwork]=useState('');
  const refreshPlan=useCallback(async()=>{const p=await planRequest<PlanStatus>('status');setPlan(p);return p;},[]);
  useEffect(()=>{
    let active=true;
@@ -136,6 +137,8 @@ export const LocalAgentScreen=observer(()=>{
      {planError?<Text selectable variant="bodySmall" style={{color:theme.colors.error}}>Ошибка ChatGPT: {planError}</Text>:null}
      <Button mode="contained" disabled={locked||!NativeLocalTerminal?.chatGptPlan} onPress={()=>{setPlanError('');setPlanBusy(true);void (async()=>{try{const p=await planRequest<PlanStatus>('signin');setPlan(p);if(p.connected){serverStore.enableChatGPTPlan();const result=await serverStore.fetchModelsForServer(CHATGPT_PLAN_SERVER);if(!result.ok)throw Error(result.error||'Не удалось получить модели');}}catch(e){setPlanError(e instanceof Error?e.message:String(e));await refreshPlan().catch(()=>{});}finally{setPlanBusy(false);}})();}}>Continue with ChatGPT</Button>
      <Button disabled={locked||!NativeLocalTerminal?.chatGptPlan} onPress={()=>void nativeAction(async()=>{setPlanError('');try{const p=await refreshPlan();if(p.connected){serverStore.enableChatGPTPlan();const result=await serverStore.fetchModelsForServer(CHATGPT_PLAN_SERVER);if(!result.ok)throw Error(result.error||'Не удалось получить модели');}}catch(e){setPlanError(e instanceof Error?e.message:String(e));}})}>Проверить состояние подключения</Button>
+     <Button disabled={locked||!NativeLocalTerminal?.chatGptPlan} onPress={()=>void nativeAction(async()=>{setPlanNetwork('Проверка DNS и HTTPS…');try{const result=await planRequest<unknown>('network_doctor');setPlanNetwork(JSON.stringify(result,null,2));}catch(e){setPlanNetwork(e instanceof Error?e.message:String(e));}})}>Диагностика сети ChatGPT</Button>
+     {planNetwork?<><Text selectable variant="bodySmall">{planNetwork}</Text><Button disabled={locked} onPress={()=>void Share.share({message:planNetwork}).catch(report)}>Поделиться диагностикой</Button></>:null}
      {planBusy?<Button onPress={()=>void cancelPlan()}>Отменить вход / запрос</Button>:null}
      <Button disabled={locked||!plan?.connected} onPress={()=>void nativeAction(async()=>{serverStore.enableChatGPTPlan();const result=await serverStore.fetchModelsForServer(CHATGPT_PLAN_SERVER);if(!result.ok)throw Error(result.error||'Не удалось получить модели');await refreshPlan();})}>Обновить модели подписки</Button>
      {(serverStore.serverModels.get(CHATGPT_PLAN_SERVER)??[]).map(m=><Button key={m.id} disabled={locked||!plan?.connected||serverStore.userSelectedModels.some(x=>x.serverId===CHATGPT_PLAN_SERVER&&x.remoteModelId===m.id)} onPress={()=>serverStore.addUserSelectedModel(CHATGPT_PLAN_SERVER,m.id)}>Добавить {m.display_name||m.id} в выбор моделей</Button>)}

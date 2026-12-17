@@ -3,6 +3,9 @@ package com.pocketpal
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -185,7 +188,64 @@ internal class ChatGptPlanBridge(private val context:Context) {
       throw IllegalStateException("ChatGPT sign-in [$stage]: $reason")
     }
   }
+  // Fixed public endpoints, same default routing as OAuth. No tokens or addresses in output.
+  private fun networkDoctor():JSONObject{
+    val result=JSONObject()
+    val cm=context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val network=cm.activeNetwork
+    val caps=cm.getNetworkCapabilities(network)
+    val lp=cm.getLinkProperties(network)
+    val transports=JSONArray()
+    for((kind,name) in listOf(NetworkCapabilities.TRANSPORT_WIFI to "wifi",NetworkCapabilities.TRANSPORT_CELLULAR to "cellular",NetworkCapabilities.TRANSPORT_VPN to "vpn",NetworkCapabilities.TRANSPORT_ETHERNET to "ethernet")){
+      if(caps?.hasTransport(kind)==true)transports.put(name)
+    }
+    result.put("network",JSONObject().put("transports",transports)
+      .put("validated",caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true)
+      .put("vpn",caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true)
+      .put("dns_server_count",lp?.dnsServers?.size?:0)
+      .put("private_dns",if(Build.VERSION.SDK_INT>=28)lp?.isPrivateDnsActive==true else false)
+      .put("system_proxy",cm.defaultProxy!=null))
+    fun reason(e:Exception)=when(e){
+      is java.net.UnknownHostException -> "dns"
+      is java.net.SocketTimeoutException -> "timeout"
+      is javax.net.ssl.SSLException -> "tls"
+      is java.net.ConnectException -> "connect"
+      is java.io.IOException -> "io"
+      else -> "unavailable"
+    }
+    val endpoints=JSONArray()
+    for(address in listOf("$issuer/.well-known/openid-configuration","$resource/models")){
+      check()
+      val url=URL(address)
+      val item=JSONObject().put("host",url.host)
+      try{
+        val proxies=java.net.ProxySelector.getDefault()?.select(url.toURI())
+        item.put("proxy_types",JSONArray(proxies?.map{it.type().name}?:emptyList<String>()))
+      }catch(_:Exception){item.put("proxy_types",JSONArray())}
+      try{
+        val addresses=InetAddress.getAllByName(url.host)
+        item.put("dns","ok").put("address_count",addresses.size)
+      }catch(e:Exception){item.put("dns",reason(e))}
+      var conn:HttpURLConnection?=null
+      try{
+        check()
+        val probe=url.openConnection() as HttpURLConnection
+        conn=probe;connection.set(probe)
+        probe.instanceFollowRedirects=false
+        probe.connectTimeout=10000;probe.readTimeout=10000
+        probe.requestMethod="GET"
+        probe.setRequestProperty("Accept","application/json")
+        // A 401/403 is still evidence that DNS/TLS/HTTP transport worked.
+        val status=probe.responseCode
+        item.put("https","ok").put("http_status",status)
+      }catch(e:Exception){item.put("https",reason(e))}
+      finally{if(conn!=null){connection.compareAndSet(conn,null);conn.disconnect()}}
+      endpoints.put(item)
+    }
+    return result.put("endpoints",endpoints)
+  }
   private fun signIn():JSONObject{
+    authStage("preflight_dns"){InetAddress.getAllByName(URL(issuer).host)}
     val old=load();val hostId=host(old);val registered=old.optString("client_id")
     val state=nonce();val verifier=nonce();val oidcNonce=nonce()
     val listener=ServerSocket().apply{bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"),0));soTimeout=1000}
@@ -286,6 +346,7 @@ internal class ChatGptPlanBridge(private val context:Context) {
     cancelled.set(false)
     try{return when(action){
       "status"->status(load())
+      "network_doctor"->networkDoctor()
       "signin"->signIn()
       "signout"->signOut()
       "models"->models()
