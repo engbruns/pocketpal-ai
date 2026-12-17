@@ -245,7 +245,8 @@ internal class ChatGptPlanBridge(private val context:Context) {
     return result.put("endpoints",endpoints)
   }
   private fun signIn():JSONObject{
-    authStage("preflight_dns"){InetAddress.getAllByName(URL(issuer).host)}
+    // Use the same HTTPS route as token exchange; a configured proxy may resolve DNS remotely.
+    authStage("preflight_https"){get("$issuer/.well-known/openid-configuration")}
     val old=load();val hostId=host(old);val registered=old.optString("client_id")
     val state=nonce();val verifier=nonce();val oidcNonce=nonce()
     val listener=ServerSocket().apply{bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"),0));soTimeout=1000}
