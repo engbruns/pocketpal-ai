@@ -11,6 +11,20 @@ import android.content.res.Configuration
 import android.os.Bundle
 
 class MainActivity : ReactActivity() {
+  companion object {
+    @Volatile internal var resumedForChatGptSignIn: Boolean = false
+      private set
+  }
+
+  override fun onResume() {
+    super.onResume()
+    resumedForChatGptSignIn = true
+  }
+
+  override fun onPause() {
+    resumedForChatGptSignIn = false
+    super.onPause()
+  }
 
   /**
    * Returns the name of the main component registered from JavaScript. This is used to schedule

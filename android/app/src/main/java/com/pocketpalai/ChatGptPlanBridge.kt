@@ -105,7 +105,7 @@ internal class ChatGptPlanBridge(private val context:Context) {
     val conn=u.openConnection() as HttpURLConnection
     connection.set(conn)
     try{
-      check();conn.instanceFollowRedirects=false;conn.connectTimeout=20000;conn.readTimeout=120000
+      check();conn.instanceFollowRedirects=false;conn.useCaches=false;conn.connectTimeout=20000;conn.readTimeout=120000
       conn.requestMethod=method;conn.setRequestProperty("Accept",if(url.endsWith("/responses"))"text/event-stream" else "application/json")
       if(token!=null)conn.setRequestProperty("Authorization","Bearer $token")
       if(body!=null){conn.doOutput=true;conn.setRequestProperty("Content-Type",type);conn.outputStream.use{it.write(body.toByteArray(Charsets.UTF_8))}}
@@ -183,7 +183,7 @@ internal class ChatGptPlanBridge(private val context:Context) {
         is java.net.UnknownHostException -> "dns"
         is javax.net.ssl.SSLException -> "tls"
         is java.io.IOException -> "io"
-        else -> e.message?.takeIf{it.matches(Regex("OpenAI HTTP [0-9]{3}(?: [a-z_]+)?"))||it in setOf("Cancelled","invalid_signature","invalid_audience","invalid_issuer","invalid_expiry","invalid_nonce","invalid_algorithm","invalid_jwk","invalid_token_shape","ChatGPT plan usage permission was not granted","No renewable ChatGPT session","Account mismatch; existing registration retained","invalid_token_type","invalid_token_expiry")}?: "invalid_or_missing_data"
+        else -> e.message?.takeIf{it.matches(Regex("OpenAI HTTP [0-9]{3}(?: [a-z_]+)?"))||it in setOf("Cancelled","invalid_signature","invalid_audience","invalid_issuer","invalid_expiry","invalid_nonce","invalid_algorithm","invalid_jwk","invalid_token_shape","ChatGPT plan usage permission was not granted","No renewable ChatGPT session","Account mismatch; existing registration retained","invalid_token_type","invalid_token_expiry","foreground_timeout")}?: "invalid_or_missing_data"
       }
       throw IllegalStateException("ChatGPT sign-in [$stage]: $reason")
     }
@@ -244,6 +244,39 @@ internal class ChatGptPlanBridge(private val context:Context) {
     }
     return result.put("endpoints",endpoints)
   }
+  // The browser callback is delivered while this app may still be paused.
+  // Keep the one-time authorization code in memory and only exchange it
+  // once the user has brought the Android activity back to the foreground.
+  private fun waitForForeground(deadline:Long){
+    while(android.os.SystemClock.elapsedRealtime()<deadline){
+      check()
+      if(MainActivity.resumedForChatGptSignIn){
+        Thread.sleep(500)
+        check()
+        if(MainActivity.resumedForChatGptSignIn && android.os.SystemClock.elapsedRealtime()<deadline)return
+      }else Thread.sleep(200)
+    }
+    throw IllegalStateException("foreground_timeout")
+  }
+  private fun postCallbackNetwork(){
+    val deadline=android.os.SystemClock.elapsedRealtime()+60000
+    authStage("return_to_app"){waitForForeground(deadline)}
+    authStage("post_callback_network"){
+      // Retry only a public, credential-free GET on DNS failure.
+      // Never replay the authorization-code POST automatically.
+      for(attempt in 0..2){
+        waitForForeground(deadline)
+        try{
+          get("$issuer/.well-known/openid-configuration")
+          waitForForeground(deadline)
+          break
+        }catch(e:java.net.UnknownHostException){
+          if(attempt==2||android.os.SystemClock.elapsedRealtime()>=deadline)throw e
+          Thread.sleep(1000L*(attempt+1))
+        }
+      }
+    }
+  }
   private fun signIn():JSONObject{
     // Use the same HTTPS route as token exchange; a configured proxy may resolve DNS remotely.
     authStage("preflight_https"){get("$issuer/.well-known/openid-configuration")}
@@ -276,7 +309,7 @@ internal class ChatGptPlanBridge(private val context:Context) {
             client=uri.getQueryParameter("client_id")?:registered
             if(uri.getQueryParameter("error")!=null)code=""
           }
-          val message=if(match)"Callback received. Return to PocketPal Agent to check whether token exchange and validation succeeded." else "Invalid callback."
+          val message=if(match)"Callback received. Return to PocketPal Agent now to complete sign-in. Token exchange starts after the app is in the foreground." else "Invalid callback."
           val body=message.toByteArray()
           try{s.getOutputStream().write(("HTTP/1.1 "+(if(match)"200 OK" else "400 Bad Request")+"\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: "+body.size+"\r\n\r\n").toByteArray());s.getOutputStream().write(body);s.getOutputStream().flush()}catch(_:Exception){}
           if(match){require(code.isNotBlank()){"Sign-in declined or incomplete"}}
@@ -287,6 +320,7 @@ internal class ChatGptPlanBridge(private val context:Context) {
       require(client.startsWith("oaiapp_")&&client.length<=256&&(registered.isBlank()||registered==client)){"Invalid issued client"}
       check()
       authStage("registration_save"){old.put("client_id",client);save(old)}
+      postCallbackNetwork()
       val tokens=authStage("token_exchange"){exchange(mapOf("grant_type" to "authorization_code","client_id" to client,"code" to code,
         "code_verifier" to verifier,"redirect_uri" to redirect,"resource" to resource))}
       val identity=authStage("identity_validation"){verifyIdentity(tokens.getString("id_token"),client,oidcNonce)}
