@@ -13,3 +13,8 @@ Before opening a pull request:
 For work on `local-agent`, read [docs/LOCAL_AGENT_STATE.md](docs/LOCAL_AGENT_STATE.md) first, then [the 0.5.0-alpha plan](docs/LOCAL_AGENT_050_PROTOTYPE_PLAN.md). Preserve upstream instructions for upstream PRs; fork commits follow the user-approved working branch and native/JS release gates. Update state with verified commit/build/phone outcomes and exact release asset hash procedure; never guess checksums or claim unrun tests. Reference excerpts are not product patches.
 
 For `prototype/0.5.0` and future integration branches, also read the [source playbook](docs/LOCAL_AGENT_050_SOURCE_PLAYBOOK.md), especially the 2026-12-14 reuse-first addendum, and [device tests](docs/LOCAL_AGENT_050_DEVICE_TESTS_RU.md). Prefer existing audited MIT/Apache components or official external runtime interfaces; retain provenance/notice and dependency license checks. Reference excerpts are not product patches. Do not copy GPL/AGPL implementations into MIT-only product without an explicit licensing decision. Preserve alpha baseline, use isolated POC branches and test real permission enforcement before replacing agent runtime. Docs-only heads do not imply new binaries; use recorded exact code revision for releases and verify inner ZIP bytes.
+
+
+## 2026-12-18 — Legacy architecture checkpoint
+
+Read [Legacy architecture and roadmap](docs/POCKETPAL_LEGACY_ARCHITECTURE.md) before planning subsequent fork work. User-approved mode names are Cloud / Hybrid / Local (not Survival). Preserve reuse-first, adaptive harness and existing permission gates; do not treat roadmap features as implemented. This checkpoint is documentation only.

@@ -176,3 +176,8 @@ SIWC follow-up: preserve opaque encrypted reasoning from completed Responses out
 - Shorter cloud agent instructions and directly exposed authorized cloud catalogue. Local agent prompt/discovery unchanged.
 - Chat header usage popup records reported input/output counts across completed ChatGPT plan Responses calls in the current app process; no fabricated subscription quota or automatic budget restriction.
 - Physical-device acceptance pending. AutoPie/screen/MCP are not enabled for cloud in this release.
+
+
+## 2026-12-18 — released 0.5.7 and Legacy direction
+
+0.5.7-alpha code revision `c261f9cbf1425db8864dc1ea1482334e7bcdab21`, versionCode 172. APK [CI](https://github.com/engbruns/pocketpal-ai/actions/runs/50162906940) and JS [CI](https://github.com/engbruns/pocketpal-ai/actions/runs/50162907041) success; [published release](https://github.com/engbruns/pocketpal-ai/releases/tag/local-agent-v0.5.7-alpha). Release metadata: APK 305368064 bytes, JS update 4884726 bytes; no independent byte/hash verification in this documentation checkpoint. User instructed to install full APK over existing app; separate device acceptance still pending. Field dialogue on Astra confirmed Bash execution, not firmware or delegation; exact installed APK version unknown. See [Legacy architecture and roadmap](POCKETPAL_LEGACY_ARCHITECTURE.md) for user decisions, observations, planned subsystems and acceptance sequence. Cloud / Hybrid / Local are the canonical design names. No product source changed in this checkpoint; latest docs head is not a new binary.

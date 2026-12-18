@@ -85,3 +85,8 @@ User clarified: universal tools are built in, everything domain-specific is exte
 
 ## 2026-12-14 roadmap update — reuse-first, not rewrite
 The 0.5.0 prototype plan above is retained as historical implementation and acceptance baseline. User approved documenting the new direction: prefer audited reusable implementations and official external agent runtimes instead of replicating every feature. See the 2026-12-14 addendum in [SOURCE_PLAYBOOK](LOCAL_AGENT_050_SOURCE_PLAYBOOK.md) for pinned CA/BR/AA/MC/OC/DT references, exact modules, licenses, boundaries, model comparison and decision gates. Keep installed alpha and native compatibility; first stabilize and re-test refusal lock. Next isolate an OpenCode/local GGUF API compatibility POC; no full migration until Android runtime and structured tool tests pass. No domain-specific compiled adapters; never weaken permission enforcement. Keep external official CLI separate from API models. Roadmap names are provisional, not released features. No source changes from this documentation checkpoint.
+
+
+## 2026-12-18 — successor architecture and roadmap
+
+See [POCKETPAL_LEGACY_ARCHITECTURE.md](POCKETPAL_LEGACY_ARCHITECTURE.md) for the updated post-0.5.7 concept and preliminary 0.6.x–1.0 roadmap. This extends, not silently discards, the existing acceptance baseline and reuse-first source playbook. Mode names Cloud / Hybrid / Local. Audit existing modules before implementing new abstractions. Documentation only.
