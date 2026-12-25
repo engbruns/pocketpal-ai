@@ -15,7 +15,11 @@ class ModeStore {
   foregroundTasks=false;
   // Deliberately session-process only: disabled after app restart.
   cloudDeviceEnabled=false;
-  setCloudDeviceEnabled(value:boolean){if(this.ready)this.cloudDeviceEnabled=value;}
+  hybridEnabled=false;
+  hybridWorkerModelId='';
+  setHybridEnabled(value:boolean){if(this.ready)this.hybridEnabled=value&&!!this.hybridWorkerModelId;}
+  setHybridWorkerModel(id:string){if(this.ready){this.hybridWorkerModelId=id;if(!id)this.hybridEnabled=false;void this.save();}}
+  setCloudDeviceEnabled(value:boolean){if(this.ready){this.cloudDeviceEnabled=value;if(!value)this.hybridEnabled=false;}}
   defaultWorkspace=PRIVATE_WORKSPACE;
   consultMode:'off'|'local'|'remote'='off';
   consultModel='';
@@ -37,6 +41,7 @@ class ModeStore {
           }
         }
         this.maxTurns=clampTurns(data.maxTurns);
+        this.hybridWorkerModelId=typeof data.hybridWorkerModelId==='string'?data.hybridWorkerModelId:'';
         this.approvalMode=normalizeApprovalMode(data.approvalMode);
         this.memoryEnabled=data.memoryEnabled!==false;
         this.foregroundTasks=data.foregroundTasks===true;
@@ -66,6 +71,6 @@ class ModeStore {
   setMemoryThreshold(value:number){if(this.ready){this.memoryThreshold=clampThreshold(value);void this.save();}}
   recordMemory(value:MemoryStats&{folder:string;markdown:string}){this.lastMemory=value;}
   clearMemoryPreview(){this.lastMemory=undefined;}
-  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode,memoryEnabled:this.memoryEnabled,memoryThreshold:this.memoryThreshold,consultMode:this.consultMode,consultModel:this.consultModel,foregroundTasks:this.foregroundTasks,defaultWorkspace:this.defaultWorkspace}));}catch(e){console.warn('Agent preferences not persisted',e);}}
+  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,hybridWorkerModelId:this.hybridWorkerModelId,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode,memoryEnabled:this.memoryEnabled,memoryThreshold:this.memoryThreshold,consultMode:this.consultMode,consultModel:this.consultModel,foregroundTasks:this.foregroundTasks,defaultWorkspace:this.defaultWorkspace}));}catch(e){console.warn('Agent preferences not persisted',e);}}
 }
 export const agentModeStore=new ModeStore();

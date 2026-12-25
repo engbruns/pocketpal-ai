@@ -4,6 +4,7 @@ import {Button,Card,Text,TextInput,List,RadioButton,Switch} from 'react-native-p
 import {observer} from 'mobx-react';
 import {useTheme} from '../hooks';
 import {modelStore,chatSessionStore} from '../store';
+import {ModelOrigin} from '../utils/types';
 import {mutationLocked,unlockMutations} from '../services/localAgent/mutationLock';
 import {serverStore} from '../store/ServerStore';
 import {CHATGPT_PLAN_SERVER,planRequest,cancelPlan,type PlanStatus} from '../api/chatGptPlan';
@@ -150,9 +151,17 @@ export const LocalAgentScreen=observer(()=>{
    {section('ОБЛАЧНЫЙ АГЕНТ — ЭКСПЕРИМЕНТ')}
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <View style={styles.counter}><Text variant="titleMedium" style={{flex:1}}>Инструменты телефона для удалённой модели</Text><Switch value={agentModeStore.cloudDeviceEnabled} disabled={locked||!agentModeStore.ready} onValueChange={v=>{if(locked||modelStore.isGenerationBusy)return;if(!v){agentModeStore.setCloudDeviceEnabled(false);return;}Alert.alert('Разрешить облачный агент?', 'Выбранному удалённому провайдеру отправляются сообщения чата и результаты разрешённых инструментов, включая содержимое файлов и stdout. Используйте новый тестовый чат и пустые тестовые папки, без ключей и личных данных. Каждый вызов подтверждается отдельно. Доступ отключается после перезапуска.',[{text:'Отмена',style:'cancel'},{text:'Включить эксперимент',onPress:()=>{if(!modelStore.isGenerationBusy)agentModeStore.setCloudDeviceEnabled(true);}}]);}}/></View>
-     <Text variant="bodySmall">Добавьте OpenAI-совместимый сервер в меню моделей, выберите удалённую модель с tool calling, затем включите режим агента в новом чате. Отдельная тарификация API возможна. Это не авторизация Codex или ChatGPT. Файлы, диагностика, Termux, Android и USB-инвентаризация — с индивидуальным согласием. Accessibility, AutoPie, внешние MCP и консультации в облачном POC не включены.</Text>
+     <Text variant="bodySmall">Добавьте OpenAI-совместимый сервер в меню моделей, выберите удалённую модель с tool calling, затем включите режим агента в новом чате. Отдельная тарификация API возможна. Это не авторизация Codex или ChatGPT. Файлы, диагностика, Termux, Android, USB-инвентаризация и нативный ESP32-C3 — с индивидуальным согласием. Accessibility, AutoPie и внешние MCP в облачном POC не включены. Hybrid настраивается ниже.</Text>
    </Card.Content></Card>
-   {section('ПАМЯТЬ АГЕНТА')}
+   {section('HYBRID — ЛОКАЛЬНЫЙ ИСПОЛНИТЕЛЬ')}
+    <Card mode="outlined"><Card.Content style={styles.gap}>
+      <Text variant="bodySmall">Выберите установленную GGUF-модель (рекомендуется небольшая tool-calling модель 1–4B). В облачном чате переключатель Cloud / Hybrid разрешает Astra либо выполнять действия самой, либо делегировать задачу этому локальному исполнителю. Локальный исполнитель запускается временно на CPU, без смены активной модели. Каждый вызов телефона по-прежнему требует согласия.</Text>
+      <RadioButton.Group value={agentModeStore.hybridWorkerModelId} onValueChange={id=>{if(!locked)agentModeStore.setHybridWorkerModel(id);}}>
+        <RadioButton.Item label="Не выбран" value="" disabled={locked||!agentModeStore.ready}/>
+        {modelStore.availableModels.filter(m=>m.origin!==ModelOrigin.REMOTE).map(m=><RadioButton.Item key={m.id} label={m.name} value={m.id} disabled={locked||!agentModeStore.ready}/>)}
+      </RadioButton.Group>
+    </Card.Content></Card>
+    {section('ПАМЯТЬ АГЕНТА')}
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <View style={styles.counter}><Text variant="titleMedium" style={{flex:1}}>Автоматическое сжатие</Text><Switch value={agentModeStore.memoryEnabled} disabled={locked||!agentModeStore.ready} onValueChange={v=>agentModeStore.setMemoryEnabled(v)}/></View>
      <Text variant="bodySmall">Сохраняет исходную задачу и полный архив, затем освобождает контекст локальной текстовой модели. Архив остаётся внутри приложения.</Text>

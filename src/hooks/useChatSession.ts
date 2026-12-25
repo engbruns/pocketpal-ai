@@ -15,6 +15,8 @@ import {listSkills} from '../services/localAgent/skillStorage';
 import {SkillSession} from '../services/agent/Skills';
 import {EffectLedger} from '../services/agent/EffectLedger';
 import {RoleSession} from '../services/agent/RoleSession';
+import {DelegateEngine} from '../services/agent/DelegateEngine';
+import {openLocalWorker} from '../services/localAgent/localWorker';
 import {configuredConsultProvider} from '../services/localAgent/roleProvider';
 import {McpSession} from '../services/agent/McpSession';
 import {getMcpConfig,getMcpToken} from '../services/localAgent/mcpStorage';
@@ -918,6 +920,19 @@ export const useChatSession = (
     }
     const evidence=deviceAgent?new EffectLedger(defaultWorkspace):undefined;
     if(evidence){palTalents.push(evidence.name);cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),evidence.toToolDefinition()];}
+    // Remote engine remains the owner of the chat lease. The worker opens a separate
+    // temporary local context and never changes the active model or chat.
+    const worker=cloudAgent&&agentModeStore.hybridEnabled&&!inspectionOnly?modelStore.availableModels.find(m=>m.id===agentModeStore.hybridWorkerModelId&&m.origin!==ModelOrigin.REMOTE):undefined;
+    const delegate=worker?new DelegateEngine(worker.name,async()=>{
+      if(lease.signal.aborted||modelStore.context||modelStore.activeModel?.origin!==ModelOrigin.REMOTE)throw Error('Local worker requires an active remote generation and no other local context');
+      const path=await modelStore.getModelFullPath(worker);
+      if(lease.signal.aborted)throw Error('Cancelled');
+      return openLocalWorker(path);
+    },palTalents.filter(n=>!WEB_NAMES.includes(n)&&n!=='local_evidence'),name=>{
+      const handler=name===workspaceEngine.name?workspaceEngine:name===sharedWorkspaceEngine.name?sharedWorkspaceEngine:talentRegistry.get(name);
+      return handler?reviewCloudTool(handler):undefined;
+    }):undefined;
+    if(delegate){palTalents.push(delegate.name);cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),delegate.toToolDefinition()];}
     const consultProvider=modes.agent&&local?(agentModeStore.consultMode==='local'?{name:'active local model',remote:false,getEngine:async()=>engine}:agentModeStore.consultMode==='remote'?configuredConsultProvider(agentModeStore.consultModel):undefined):undefined;
     const roles=consultProvider?new RoleSession(consultProvider,cleanCompletionParams,(detail,ctx)=>confirm('Передать данные дополнительной модели?',detail,ctx?.signal,ctx?.approval,'external.consult')):undefined;
     if(roles){palTalents.push(roles.name);cleanCompletionParams.tools=[...((cleanCompletionParams.tools as ToolDefinition[] | undefined)??[]),roles.toToolDefinition()];}
@@ -995,7 +1010,7 @@ export const useChatSession = (
         executionPolicy: localDevRun ? {inspectionOnly,deniedMessage: uiStore.language === 'ru' ? 'Операция отменена по вашему отказу. Дальнейшие действия остановлены. Изменения в этом чате заблокированы до снятия защиты в настройках агента. Ранее выполненные операции не отменены.' : 'Operation declined. Further actions stopped. Changes in this chat are locked until you remove the protection in Agent settings. Earlier completed operations were not undone.', unknownMessage: uiStore.language === 'ru' ? 'Результат внешней операции неизвестен. Агент остановил дальнейшие действия. Проверьте состояние внешней программы перед повторным запуском.' : 'External operation outcome is unknown. Further actions stopped; verify the external program before retrying.'} : undefined,
         talentLookup: name => {
           if(!palTalents.includes(name))return undefined;
-          const handler=name===memory?.name?memory:name===skills?.name?skills:name===evidence?.name?evidence:name===roles?.name?roles:name===mcp?.name?mcp:name===workspaceEngine.name?workspaceEngine:name===sharedWorkspaceEngine.name?sharedWorkspaceEngine:talentRegistry.get(name);
+          const handler=name===delegate?.name?delegate:name===memory?.name?memory:name===skills?.name?skills:name===evidence?.name?evidence:name===roles?.name?roles:name===mcp?.name?mcp:name===workspaceEngine.name?workspaceEngine:name===sharedWorkspaceEngine.name?sharedWorkspaceEngine:talentRegistry.get(name);
           if(!handler)return undefined;
           const reviewed=WEB_NAMES.includes(name)?reviewWebRequest(handler):handler;
           const selected=cloudAgent?reviewCloudTool(reviewed):reviewed;

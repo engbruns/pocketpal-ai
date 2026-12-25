@@ -1,5 +1,7 @@
 import React from 'react';
-import {Linking, Pressable} from 'react-native';
+import {Alert, Linking, Pressable} from 'react-native';
+import {agentModeStore} from '../../services/localAgent/modeStore';
+import {ModelOrigin} from '../../utils/types';
 import {Menu, Text, Button} from 'react-native-paper';
 import {planUsageStore} from '../../api/chatGptPlanUsage';
 import {CHATGPT_PLAN_SERVER} from '../../api/chatGptPlanWire';
@@ -47,6 +49,10 @@ export const ChatHeader: React.FC = observer(() => {
         <HeaderLeft />
         <ChatHeaderTitle />
       </View>
+      {modelStore.activeModel?.origin===ModelOrigin.REMOTE&&agentModeStore.cloudDeviceEnabled?<Pressable accessibilityRole="button" accessibilityLabel="Переключить Cloud или Hybrid" disabled={modelStore.isGenerationBusy||!agentModeStore.ready} onPress={()=>{
+        if(!agentModeStore.hybridEnabled&&!modelStore.availableModels.some(m=>m.origin!==ModelOrigin.REMOTE&&m.id===agentModeStore.hybridWorkerModelId)){Alert.alert('Hybrid','Выберите установленную локальную модель во вкладке Агент.');return;}
+        agentModeStore.setHybridEnabled(!agentModeStore.hybridEnabled);
+      }} style={{paddingHorizontal:6,paddingVertical:8,borderRadius:8,borderWidth:1,borderColor:theme.colors.outline}}><Text variant="labelSmall">{agentModeStore.hybridEnabled?'Hybrid':'Cloud'}</Text></Pressable>:null}
       {planActive?<Menu visible={usageOpen} onDismiss={()=>setUsageOpen(false)} anchor={
         <Pressable accessibilityRole="button" accessibilityLabel="Использование ChatGPT" onPress={()=>setUsageOpen(true)}
           style={{width:36,height:36,borderRadius:18,borderWidth:2,borderColor:theme.colors.onSurfaceVariant,alignItems:'center',justifyContent:'center'}}>
