@@ -130,6 +130,11 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
     if(LocalAgentTaskControl.complete(id))ctx.stopService(Intent(ctx,LocalAgentForegroundService::class.java))
     promise.resolve("{\"finished\":true}")
   }
+  override fun espOp(action:String,deviceId:Double,payload:String,promise:Promise) = background(promise) {
+    require(deviceId.isFinite()&&deviceId==deviceId.toInt().toDouble())
+    LocalEspBridge.operation(ctx,action,deviceId.toInt(),payload)
+  }
+  override fun cancelEsp(promise:Promise){LocalEspBridge.cancel();promise.resolve("{}")}
   override fun usbDetail(deviceId:Double,promise:Promise) = background(promise) {
     require(deviceId.isFinite()&&deviceId==deviceId.toInt().toDouble())
     LocalUsbAccess.detail(ctx,deviceId.toInt())
@@ -184,6 +189,7 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
     picker.getAndSet(null)?.reject("CANCELLED","Native module closed")
     autopie.getAndSet(null)?.promise?.resolve(JSONObject().put("status","unknown").put("reason","Native module closed").toString())
     chatGptPlan.cancel()
+    LocalEspBridge.cancel()
     planExecutor.shutdownNow()
     executor.shutdownNow()
     super.invalidate()

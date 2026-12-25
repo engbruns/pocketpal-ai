@@ -24,6 +24,8 @@ export interface Spec extends TurboModule {
   startAgentTask(id: string): Promise<string>;
   agentTaskStatus(id: string): Promise<string>;
   finishAgentTask(id: string): Promise<string>;
+  espOp(action: string, deviceId: number, payload: string): Promise<string>;
+  cancelEsp(): Promise<string>;
   usbDetail(deviceId: number): Promise<string>;
   requestUsbPermission(deviceId: number): Promise<string>;
   runTermuxJob(language: string, source: string, timeoutSeconds: number): Promise<string>;

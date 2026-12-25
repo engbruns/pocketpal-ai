@@ -37,7 +37,7 @@ JNIEXPORT jstring JNICALL Java_com_pocketpal_LocalEspNative_operate(JNIEnv *env,
     int count=(*env)->GetArrayLength(env,files);target_chip_t chip=initialized?esp_loader_get_target(&loader):ESP_UNKNOWN_CHIP;uint32_t size=0;esp_loader_target_security_info_t security={0};int security_result=ESP_LOADER_ERROR_FAIL;
     if(code==ESP_LOADER_SUCCESS){security_result=esp_loader_get_security_info(&loader,&security);code=esp_loader_flash_detect_size(&loader,&size);}
     if(code==ESP_LOADER_SUCCESS&&count>0){
-        if(expected<0||expected!=chip||security_result!=ESP_LOADER_SUCCESS||security.secure_boot_enabled||security.flash_encryption_enabled||security.secure_download_mode_enabled)code=ESP_LOADER_ERROR_INVALID_TARGET;
+        if(expected!=ESP32C3_CHIP||expected!=chip||size<4u*1024u*1024u||security_result!=ESP_LOADER_SUCCESS||security.secure_boot_enabled||security.flash_encryption_enabled||security.secure_download_mode_enabled)code=ESP_LOADER_ERROR_INVALID_TARGET;
     }
     uint64_t written=0;
     for(int i=0;i<count&&code==ESP_LOADER_SUCCESS;i++){
