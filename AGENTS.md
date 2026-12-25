@@ -18,3 +18,7 @@ For `prototype/0.5.0` and future integration branches, also read the [source pla
 ## 2026-12-18 — Legacy architecture checkpoint
 
 Read [Legacy architecture and roadmap](docs/POCKETPAL_LEGACY_ARCHITECTURE.md) before planning subsequent fork work. User-approved mode names are Cloud / Hybrid / Local (not Survival). Preserve reuse-first, adaptive harness and existing permission gates; do not treat roadmap features as implemented. This checkpoint is documentation only.
+
+
+## 0.6.0 demonstration candidate
+Read [ESP32-C3 / Hybrid acceptance checklist](docs/POCKETPAL_060_DEMO.md) before changing the demo path. Preserve the existing permission gates, pinned third-party licenses and explicit distinction between ROM flash verification, main.py readback, boot and physical behavior. Do not claim physical acceptance before user/device evidence.

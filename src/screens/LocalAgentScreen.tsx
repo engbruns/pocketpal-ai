@@ -5,6 +5,7 @@ import {observer} from 'mobx-react';
 import {useTheme} from '../hooks';
 import {modelStore,chatSessionStore} from '../store';
 import {ModelOrigin} from '../utils/types';
+import {EspEngine} from '../services/localAgent/EspEngine';
 import {mutationLocked,unlockMutations} from '../services/localAgent/mutationLock';
 import {serverStore} from '../store/ServerStore';
 import {CHATGPT_PLAN_SERVER,planRequest,cancelPlan,type PlanStatus} from '../api/chatGptPlan';
@@ -54,6 +55,7 @@ export const LocalAgentScreen=observer(()=>{
  const activeChatId=chatSessionStore.activeSessionId;
  useEffect(()=>{let active=true;if(activeChatId)void mutationLocked(activeChatId).then(v=>{if(active)setRefusalLocked(v);});else setRefusalLocked(false);return()=>{active=false;};},[activeChatId]);
  const [externalOutput,setExternalOutput]=useState('');
+ const [espOutput,setEspOutput]=useState('');
  const [screenPackage,setScreenPackage]=useState('');
  const [screenState,setScreenState]=useState('');
  const [runs,setRuns]=useState<RunSummary[]>([]);
@@ -153,7 +155,14 @@ export const LocalAgentScreen=observer(()=>{
      <View style={styles.counter}><Text variant="titleMedium" style={{flex:1}}>Инструменты телефона для удалённой модели</Text><Switch value={agentModeStore.cloudDeviceEnabled} disabled={locked||!agentModeStore.ready} onValueChange={v=>{if(locked||modelStore.isGenerationBusy)return;if(!v){agentModeStore.setCloudDeviceEnabled(false);return;}Alert.alert('Разрешить облачный агент?', 'Выбранному удалённому провайдеру отправляются сообщения чата и результаты разрешённых инструментов, включая содержимое файлов и stdout. Используйте новый тестовый чат и пустые тестовые папки, без ключей и личных данных. Каждый вызов подтверждается отдельно. Доступ отключается после перезапуска.',[{text:'Отмена',style:'cancel'},{text:'Включить эксперимент',onPress:()=>{if(!modelStore.isGenerationBusy)agentModeStore.setCloudDeviceEnabled(true);}}]);}}/></View>
      <Text variant="bodySmall">Добавьте OpenAI-совместимый сервер в меню моделей, выберите удалённую модель с tool calling, затем включите режим агента в новом чате. Отдельная тарификация API возможна. Это не авторизация Codex или ChatGPT. Файлы, диагностика, Termux, Android, USB-инвентаризация и нативный ESP32-C3 — с индивидуальным согласием. Accessibility, AutoPie и внешние MCP в облачном POC не включены. Hybrid настраивается ниже.</Text>
    </Card.Content></Card>
-   {section('HYBRID — ЛОКАЛЬНЫЙ ИСПОЛНИТЕЛЬ')}
+   {section('ESP32-C3 — USB')}
+    <Card mode="outlined"><Card.Content style={styles.gap}>
+      <Text variant="bodySmall">Экспериментальный нативный ESP-программатор: USB Serial/JTAG 303a:1001, MicroPython. Используйте запасную ESP32-C3 с 4 МиБ flash и кабель передачи данных. Не требуются root или Termux. Первичная запись меняет прошивку; BOOT/RESET вручную. После установки среды можно попросить агента записать main.py и запустить его.</Text>
+      <Button disabled={locked||!NativeLocalTerminal?.espOp} onPress={()=>void nativeAction(async()=>{if(!NativeLocalTerminal)throw Error('ESP native module unavailable');setEspOutput(JSON.stringify(JSON.parse(await NativeLocalTerminal.espOp('status',-1,'{}')),null,2));})}>Найти плату / проверить кэш</Button>
+      <Button disabled={locked||!NativeLocalTerminal?.espOp} onPress={()=>void nativeAction(async()=>{const result=await new EspEngine().execute({action:'prepare_runtime'},{signal:new AbortController().signal});setEspOutput(result.summary);})}>Подготовить MicroPython</Button>
+      {espOutput?<Text selectable variant="bodySmall">{espOutput}</Text>:null}
+    </Card.Content></Card>
+    {section('HYBRID — ЛОКАЛЬНЫЙ ИСПОЛНИТЕЛЬ')}
     <Card mode="outlined"><Card.Content style={styles.gap}>
       <Text variant="bodySmall">Выберите установленную GGUF-модель (рекомендуется небольшая tool-calling модель 1–4B). В облачном чате переключатель Cloud / Hybrid разрешает Astra либо выполнять действия самой, либо делегировать задачу этому локальному исполнителю. Локальный исполнитель запускается временно на CPU, без смены активной модели. Каждый вызов телефона по-прежнему требует согласия.</Text>
       <RadioButton.Group value={agentModeStore.hybridWorkerModelId} onValueChange={id=>{if(!locked)agentModeStore.setHybridWorkerModel(id);}}>

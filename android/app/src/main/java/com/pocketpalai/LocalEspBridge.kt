@@ -124,6 +124,12 @@ internal object LocalEspBridge {
     private const val maxImage = 4 * 1024 * 1024
     private val current = AtomicReference<AtomicBoolean?>(null)
     fun cancel() { current.get()?.set(true) }
+    fun reserve():AtomicBoolean {
+        val stop=AtomicBoolean(false)
+        check(current.compareAndSet(null,stop)) { "ESP operation busy" }
+        return stop
+    }
+    fun release(stop:AtomicBoolean) { current.compareAndSet(stop,null) }
     private fun manager(ctx: Context) = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
     private fun supported(d: UsbDevice) = d.vendorId == 0x303a && d.productId == 0x1001
     private fun image(ctx: Context) = File(ctx.filesDir, "pocketesp-c3-v1.29.0.bin")
@@ -241,10 +247,9 @@ print('backup=$backup' if had_main else 'backup=none')
             .put("backup",if(result.contains("backup=$backup"))backup else JSONObject.NULL)
             .put("note","Source compiled and read back byte-for-byte; program not started or physical behavior verified.")
     }
-    fun operation(ctx: Context, action: String, id: Int, raw: String): JSONObject {
-        val stop = AtomicBoolean(false)
-        check(current.compareAndSet(null,stop)) { "ESP operation busy" }
+    fun operation(ctx: Context, action: String, id: Int, raw: String, stop:AtomicBoolean): JSONObject {
         try {
+            check(!stop.get()) { "Cancelled before execution" }
             val args = JSONObject(raw)
             return when(action) {
                 "status" -> status(ctx)
@@ -279,6 +284,6 @@ print('backup=$backup' if had_main else 'backup=none')
             }
         } catch(e: UnsatisfiedLinkError) {
             throw IOException("Native ESP loader missing; install full compatible APK",e)
-        } finally { current.compareAndSet(stop,null) }
+        } finally { release(stop) }
     }
 }

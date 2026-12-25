@@ -365,13 +365,17 @@ jobs:
           grep -Fi "certificate SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c" apk-signature.txt
           AAPT="$(dirname "$SDK_TOOLS")/aapt"
           "$AAPT" dump badging Local-Agent-Android.apk > apk-badging.txt
-          grep -F "package: name='com.engbruns.localagent' versionCode='172' versionName='0.5.7-alpha'" apk-badging.txt
+          grep -F "package: name='com.engbruns.localagent' versionCode='173' versionName='0.6.0-alpha'" apk-badging.txt
           python3 - <<'PY'
           import hashlib, json, os, re, zipfile
           with zipfile.ZipFile("Local-Agent-Android.apk") as apk:
               runtime=apk.read("assets/local-agent-runtime.txt").decode().strip()
               assert re.fullmatch(r"[a-f0-9]{64}",runtime), "Invalid APK runtime"
               assert apk.getinfo("assets/index.android.bundle").file_size > 0
+              for abi in ("arm64-v8a","x86_64"):
+                  assert apk.getinfo(f"lib/{abi}/libpocketesp.so").file_size > 0, f"Missing ESP JNI {abi}"
+              for name in ("androidagent-Apache-2.0.txt","esp-flasher-Apache-2.0.txt","usb-serial-MIT.txt"):
+                  assert apk.getinfo("assets/licenses/"+name).file_size > 0
           with zipfile.ZipFile("LocalAgent-JS-update.zip") as z:
               assert sorted(z.namelist()) == ["index.android.bundle","manifest.json"]
               m=json.loads(z.read("manifest.json"))
@@ -383,12 +387,13 @@ jobs:
           sha256sum Local-Agent-Android.apk LocalAgent-JS-update.zip > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           {
-            echo '## Local Agent 0.5.7-alpha — device testing'
+            echo '## Local Agent 0.6.0-alpha — device testing'
             echo
             echo 'Cumulative APK. Experimental prerelease: automated build gates passed; physical device acceptance pending.'
             echo 'Install the APK first; do not import the JS ZIP into an older native core. The APK already includes the current bundle.'
             echo 'Test signing is retained. Back up important data and keep the previous working APK; do not uninstall to work around a signature mismatch.'
-            echo 'Domain-specific software stays external. USB permission does not imply a compatible programmer, and Android may suspend background execution.'
+            echo 'ESP32-C3 native USB/MicroPython and Hybrid delegation experimental. Physical board and actual local GGUF tests required.'
+            echo 'Demo: https://github.com/engbruns/pocketpal-ai/blob/'"$GITHUB_SHA"'/docs/POCKETPAL_060_DEMO.md'
             echo
             echo "Revision: $GITHUB_SHA"
             echo "Native runtime: $(cat runtime.txt)"
@@ -404,14 +409,14 @@ jobs:
             echo "Device checklist: https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/LOCAL_AGENT_050_ACCEPTANCE.md"
           } | tee release-notes.txt
           cat release-notes.txt >> "$GITHUB_STEP_SUMMARY"
-          TAG=local-agent-v0.5.7-alpha
+          TAG=local-agent-v0.6.0-alpha
           # Never replace an already published version or its assets.
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\")" > existing-release.json
           if [ -s existing-release.json ]; then
             echo "::error::Release already exists; inspect it or advance version, never overwrite."
             exit 1
           fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease --title "Local Agent 0.5.7-alpha" --notes-file release-notes.txt Local-Agent-Android.apk LocalAgent-JS-update.zip SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease --title "Local Agent 0.6.0-alpha" --notes-file release-notes.txt Local-Agent-Android.apk LocalAgent-JS-update.zip SHA256SUMS.txt
           # Drafts are not necessarily resolvable through the published-tag endpoint.
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\")" > remote-release.json
           python3 - <<'PY'

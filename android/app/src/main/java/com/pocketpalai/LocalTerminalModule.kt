@@ -130,9 +130,14 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
     if(LocalAgentTaskControl.complete(id))ctx.stopService(Intent(ctx,LocalAgentForegroundService::class.java))
     promise.resolve("{\"finished\":true}")
   }
-  override fun espOp(action:String,deviceId:Double,payload:String,promise:Promise) = background(promise) {
-    require(deviceId.isFinite()&&deviceId==deviceId.toInt().toDouble())
-    LocalEspBridge.operation(ctx,action,deviceId.toInt(),payload)
+  override fun espOp(action:String,deviceId:Double,payload:String,promise:Promise) {
+    if(!deviceId.isFinite()||deviceId!=deviceId.toInt().toDouble()){promise.reject("ESP","Invalid device id");return}
+    val stop=try{LocalEspBridge.reserve()}catch(e:Exception){promise.reject("ESP",e.message,e);return}
+    try{executor.execute{
+      try{promise.resolve(LocalEspBridge.operation(ctx,action,deviceId.toInt(),payload,stop).toString())}
+      catch(e:Exception){promise.reject("ESP",e.message,e)}
+      finally{LocalEspBridge.release(stop)}
+    }}catch(e:Exception){LocalEspBridge.release(stop);promise.reject("ESP",e.message,e)}
   }
   override fun cancelEsp(promise:Promise){LocalEspBridge.cancel();promise.resolve("{}")}
   override fun usbDetail(deviceId:Double,promise:Promise) = background(promise) {
