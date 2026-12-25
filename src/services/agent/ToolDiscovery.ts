@@ -3,6 +3,7 @@ import type {TalentEngine, TalentResult, ToolDefinition} from '../talents/types'
 import {wrapUntrusted} from '../talents/untrustedContent';
 
 const tags:Record<string,string>={
+  local_esp:'esp32 esp32-c3 supermini микроконтроллер прошивка прошить micropython python usb serial flash firmware deploy',
   local_workspace:'файл файлы папка папки директория рабочая основная записать создать прочитать найти текст workspace file folder',
   local_shared_workspace:'saf документы подключенная дополнительные директории папка папки рабочая фото фотографии хранилище shared external folder roots',
   local_device:'аккумулятор батарея заряд память устройство телефон android battery device storage',

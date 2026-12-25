@@ -27,6 +27,7 @@ const readActions:Record<string,string[]>={
   local_screen:['status','snapshot'],
   local_termux:['status','list','find','read','direct_status'],
   local_autopie:['status'],
+  local_esp:['status'],
 };
 /** Fail closed for unknown tools and actions during inspection/refusal lock.
  * External code, recipes, MCP, UI changes and arbitrary commands cannot be

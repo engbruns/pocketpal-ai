@@ -13,7 +13,7 @@ import {commandProbe,commandTimeout} from '../agent/ExternalCommands';
 import type {ApprovalSession, ApprovalScope} from '../agent/ApprovalSession';
 
 export const ROOT = FS.DocumentDirectoryPath + '/LocalAgent';
-export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 'local_termux', 'local_shared_workspace', 'local_android', 'local_autopie', 'local_screen'] as const;
+export const TOOL_NAMES = ['local_workspace', 'local_device', 'local_terminal', 'local_termux', 'local_shared_workspace', 'local_android', 'local_autopie', 'local_screen', 'local_esp'] as const;
 export const isLocalTool = (name: string) => (TOOL_NAMES as readonly string[]).includes(name);
 const KEY = 'local_agent_bridge';
 const size = (s: string) => Buffer.byteLength(s, 'utf8');
