@@ -28,3 +28,22 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE src/hardware_info.cpp)
 
 find_library(log-lib log)
 target_link_libraries(${CMAKE_PROJECT_NAME} ${log-lib})
+
+# PocketPal ESP ROM loader; separate JNI library, no eFuse APIs.
+set(ESP_SRC ${CMAKE_CURRENT_SOURCE_DIR}/pocketesp/vendor)
+add_library(pocketesp SHARED
+  pocketesp/esp_jni.c
+  ${ESP_SRC}/src/md5_hash.c
+  ${ESP_SRC}/src/esp_loader.c
+  ${ESP_SRC}/src/esp_targets.c
+  ${ESP_SRC}/src/protocol_serial.c
+  ${ESP_SRC}/src/protocol_uart.c
+  ${ESP_SRC}/src/protocol_spi.c
+  ${ESP_SRC}/src/protocol_sdio.c
+  ${ESP_SRC}/src/slip.c)
+target_include_directories(pocketesp PRIVATE ${ESP_SRC}/include ${ESP_SRC}/src ${ESP_SRC}/private_include)
+target_compile_definitions(pocketesp PRIVATE _GNU_SOURCE)
+target_compile_options(pocketesp PRIVATE -fvisibility=hidden -ffunction-sections -fdata-sections)
+target_link_options(pocketesp PRIVATE -Wl,--gc-sections -Wl,--no-undefined -Wl,-z,max-page-size=16384)
+target_link_libraries(pocketesp ${log-lib})
+add_dependencies(${CMAKE_PROJECT_NAME} pocketesp)
