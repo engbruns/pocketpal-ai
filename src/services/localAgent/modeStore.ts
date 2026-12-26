@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {makeAutoObservable,runInAction} from 'mobx';
 import type {Pal} from '../../types/pal';
 import {defaults,clampTurns,type Modes} from './chatModes';
-import {normalizeApprovalMode,type ApprovalMode} from '../agent/ApprovalSession';
+import {normalizeCapabilities,type Capability} from './capabilities';
+import {normalizeApprovalMode,normalizeGrants,type ApprovalScope,type ApprovalMode} from '../agent/ApprovalSession';
 import {clampThreshold,type MemoryStats} from '../agent/AgentMemory';
 import {normalizeWorkspace,PRIVATE_WORKSPACE} from './workspaceSelection';
 const KEY='LocalAgent.chatModes.v1';
@@ -13,13 +14,17 @@ class ModeStore {
   approvalMode:ApprovalMode='manual';
   memoryEnabled=true;
   foregroundTasks=false;
-  // Deliberately session-process only: disabled after app restart.
-  cloudDeviceEnabled=false;
+  capabilities=normalizeCapabilities(undefined);
+  savedApprovals:ApprovalScope[]=[];
+  setCapability(key:Capability,value:boolean){if(this.ready){this.capabilities[key]=value;void this.save();}}
+  rememberApproval(scope:ApprovalScope){if(this.ready){this.savedApprovals=normalizeGrants([...this.savedApprovals,scope]);void this.save();}}
+  clearApprovals(){this.savedApprovals=[];void this.save();}
+  cloudDeviceEnabled=true;
   hybridEnabled=false;
   hybridWorkerModelId='';
   setHybridEnabled(value:boolean){if(this.ready)this.hybridEnabled=value&&!!this.hybridWorkerModelId;}
   setHybridWorkerModel(id:string){if(this.ready){this.hybridWorkerModelId=id;if(!id)this.hybridEnabled=false;void this.save();}}
-  setCloudDeviceEnabled(value:boolean){if(this.ready){this.cloudDeviceEnabled=value;if(!value)this.hybridEnabled=false;}}
+  setCloudDeviceEnabled(value:boolean){if(this.ready){this.cloudDeviceEnabled=value;if(!value)this.hybridEnabled=false;void this.save();}}
   defaultWorkspace=PRIVATE_WORKSPACE;
   consultMode:'off'|'local'|'remote'='off';
   consultModel='';
@@ -40,6 +45,9 @@ class ModeStore {
             if(m&&typeof m==='object'&&'agent' in m&&'web' in m&&typeof m.agent==='boolean'&&typeof m.web==='boolean') this.sessions[id]={agent:m.agent,web:m.web};
           }
         }
+        this.capabilities=normalizeCapabilities(data.capabilities);
+        this.savedApprovals=normalizeGrants(data.savedApprovals);
+        this.cloudDeviceEnabled=data.cloudDeviceEnabled!==false;
         this.maxTurns=clampTurns(data.maxTurns);
         this.hybridWorkerModelId=typeof data.hybridWorkerModelId==='string'?data.hybridWorkerModelId:'';
         this.approvalMode=normalizeApprovalMode(data.approvalMode);
@@ -71,6 +79,6 @@ class ModeStore {
   setMemoryThreshold(value:number){if(this.ready){this.memoryThreshold=clampThreshold(value);void this.save();}}
   recordMemory(value:MemoryStats&{folder:string;markdown:string}){this.lastMemory=value;}
   clearMemoryPreview(){this.lastMemory=undefined;}
-  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,maxTurns:this.maxTurns,hybridWorkerModelId:this.hybridWorkerModelId,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode,memoryEnabled:this.memoryEnabled,memoryThreshold:this.memoryThreshold,consultMode:this.consultMode,consultModel:this.consultModel,foregroundTasks:this.foregroundTasks,defaultWorkspace:this.defaultWorkspace}));}catch(e){console.warn('Agent preferences not persisted',e);}}
+  async save(){try{await AsyncStorage.setItem(KEY,JSON.stringify({sessions:this.sessions,capabilities:this.capabilities,savedApprovals:this.savedApprovals,cloudDeviceEnabled:this.cloudDeviceEnabled,maxTurns:this.maxTurns,hybridWorkerModelId:this.hybridWorkerModelId,approvalMode:this.approvalMode==='full'?'manual':this.approvalMode,memoryEnabled:this.memoryEnabled,memoryThreshold:this.memoryThreshold,consultMode:this.consultMode,consultModel:this.consultModel,foregroundTasks:this.foregroundTasks,defaultWorkspace:this.defaultWorkspace}));}catch(e){console.warn('Agent preferences not persisted',e);}}
 }
 export const agentModeStore=new ModeStore();

@@ -14,7 +14,8 @@ export function explicitReadOnly(text:string):boolean{
   }
   if(/(?:не\s+(?:изменяй|меняй|перезаписывай|записывай|удаляй|создавай)|только\s+(?:чтение|прочитай)|без\s+изменений|read.only|do not (?:modify|write|change|delete))/iu.test(s))return true;
   const startsRead=/^(?:пожалуйста[,\s]+)?(?:попробуй\s+|try to\s+)?(?:прочитай|прочитать|прочт[иь]|read\b|inspect\b|hash\b)/iu.test(s);
-  const fileCheck=/^(?:пожалуйста[,\s]+)?(?:покажи|вычисли|проверь|show\b|verify\b)/iu.test(s)&&/(?:файл|хеш|sha-?256|file\b|hash\b|checksum\b)/iu.test(s);
+  const fileCheck=/^(?:пожалуйста[,\s]+)?(?:покажи|вычисли|проверь|show\b|verify\b)/iu.test(s)&&/(?:хеш|sha-?256|hash\b|checksum\b)/iu.test(s);
+  if(/(?:esp32|micropython|repl|usb|termux|прошив|микроконтроллер)/iu.test(s))return false;
   if(!startsRead&&!fileCheck)return false;
   // Mixed requests are handled by ordinary approval unless explicitly read-only.
   return !/(?:создай|запиши|замени|перезапиши|измени|удали|переименуй|перемести|скопируй|установи|запусти|сохрани|create|write|replace|modify|delete|rename|move|copy|install|execute|save)/iu.test(s);
@@ -25,7 +26,7 @@ const readActions:Record<string,string[]>={
   local_device:['battery','storage','info'],
   local_android:['apps','usb','usb_details'],
   local_screen:['status','snapshot'],
-  local_termux:['status','list','find','read','direct_status'],
+  local_termux:['status','list','find','read','direct_status','direct_probe'],
   local_autopie:['status'],
   local_esp:['status'],
 };

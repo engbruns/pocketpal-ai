@@ -43,12 +43,15 @@ export function confirm(title: string, detail: string, signal?: AbortSignal, app
   if(approval && scope && approval.allows(scope))return Promise.resolve();
   return new Promise((resolve, reject) => {
     let done = false;
-    const finish = (decision:'allow'|'grant'|'method'|'stop') => {
+    const finish = (decision:'allow'|'grant'|'remember'|'method'|'stop') => {
       if (done) return;
       done = true;
       signal?.removeEventListener('abort', cancel);
       if (signal?.aborted || decision==='stop') {reject(new UserDeclined());return;}
       if(decision==='method'){reject(new UserDeclined('method_declined'));return;}
+      if(decision==='remember'){
+        try{if(!approval||!scope)throw Error('No approval scope');approval.remember(scope);}catch(e){reject(e);return;}
+      }
       if(decision==='grant'){
         try{if(!approval||!scope)throw new Error('No approval scope');approval.grant(scope);}
         catch(e){reject(e);return;}
@@ -62,7 +65,7 @@ export function confirm(title: string, detail: string, signal?: AbortSignal, app
       const grantable=!!approval&&!!scope&&approval.canGrant(scope);
       Alert.alert('Разрешение агента',
         grantable
-          ? (scope?.startsWith('web.')?'Разрешение до конца задачи распространяется на все запросы этого типа; их содержимое может передаваться поисковому сервису.':'Разрешение до конца задачи действует только на этот тип операций во внутренней папке агента.')
+          ? 'Разрешение действует только на выбранный тип операции; запись прошивки и произвольный код не получают таких разрешений.'
           : 'Эта операция требует отдельного подтверждения. Можно отклонить инструмент и продолжить задачу другим способом.',
         [
           {text:'Запретить и остановить',style:'cancel',onPress:cancel},
@@ -73,7 +76,9 @@ export function confirm(title: string, detail: string, signal?: AbortSignal, app
     Alert.alert(title, detail, [
       {text: 'Остановить', style: 'cancel', onPress: cancel},
       ...(approval ? [{text:'Варианты',onPress:options}] : []),
-      {text: 'Разрешить', onPress: () => finish('allow')},
+      {text: approval&&scope&&approval.canRemember(scope)?'Разрешить / запомнить':'Разрешить', onPress: () => {
+        if(approval&&scope&&approval.canRemember(scope))Alert.alert('Запомнить разрешение?', 'Только для операции '+scope,[{text:'Отмена',onPress:cancel},{text:'Один раз',onPress:()=>finish('allow')},{text:'Запомнить',onPress:()=>finish('remember')}],{cancelable:true,onDismiss:cancel});else finish('allow');
+      }},
     ], {cancelable: true, onDismiss: cancel});
   });
 }
@@ -242,7 +247,7 @@ export class SharedWorkspaceEngine implements TalentEngine {
       if(action==='batch_preview'||action==='batch_apply')content=JSON.stringify({plan_id:args.plan_id,offset:args.offset});
       if(typeof content!=='string'||size(content)>8000)throw new Error('Text up to 8 KB');
       if(action==='mkdir'||action==='write_new'){
-        await confirm('Создать документ в подключённой папке?',selected.name+' ('+root+') / '+path+'\n\n'+content,ctx?.signal,ctx?.approval,'external.write');
+        await confirm('Создать документ в подключённой папке?',selected.name+' ('+root+') / '+path+'\n\n'+content,ctx?.signal,ctx?.approval,'shared.create');
       }
       if(['copy','rename','move'].includes(action))await confirm('Выполнить операцию с файлом?',action+'\n'+root+' / '+path+' → '+String(args.destination)+'\nБез перезаписи; сверка SHA-256.',ctx?.signal,ctx?.approval,'external.write');
       if(action==='batch_apply'){
@@ -280,6 +285,7 @@ export class ScreenEngine implements TalentEngine {
          typeof args.snapshot_id!=='string'||typeof args.node_id!=='string')throw new Error('Read snapshot and choose exact node');
       const value=action==='set_text'?args.value:'';
       if(typeof value!=='string'||value.length>500)throw new Error('Expected short non-sensitive text');
+      await confirm('Действие в Android?',action+' / '+String(args.node_id),ctx?.signal);
       // Scope was explicitly armed by the user in settings for this app
       // and is independently checked by native service on every action.
       const result=JSON.parse(await NativeLocalTerminal.screenOp(action,args.snapshot_id,args.node_id,value));
@@ -474,8 +480,11 @@ export class TermuxEngine implements TalentEngine {
           if(typeof source!=='string'||!source.trim()||size(source)>8000)throw new Error('Invalid arguments: direct_python/direct_bash require content (script string up to 8 KB), not commands. Nothing executed.');
           const language=args.action==='direct_python'?'python':'bash';
           const timeout=commandTimeout(args.timeout_seconds);
-          await confirm(probing?'Проверить наличие программ в Termux?':'Запустить '+language+' в Termux?','Выполняется с разрешениями Termux, без изоляции. Таймаут ожидания: '+timeout+' сек. Остановка чата может не остановить процесс.\n\n'+source,signal,ctx?.approval,'external.command');
+          await confirm(probing?'Проверить наличие программ в Termux?':'Запустить '+language+' в Termux?','Выполняется с разрешениями Termux, без изоляции. Таймаут ожидания: '+timeout+' сек. Остановка чата может не остановить процесс.\n\n'+source,signal,ctx?.approval,probing?'external.probe':language==='python'?'external.python':'external.command');
           check(signal);
+          const permission=JSON.parse(await NativeLocalTerminal.termuxStatus());
+          if(permission.installed!==true)throw Error('Termux не установлен.');
+          if(permission.permission!==true){await NativeLocalTerminal.requestTermuxPermission();check(signal);const after=JSON.parse(await NativeLocalTerminal.termuxStatus());if(after.permission!==true)throw Error('Разрешите Termux RUN_COMMAND в Android и повторите задачу.');}
           try{
             const result=JSON.parse(await externalWait(NativeLocalTerminal.runTermuxJob(language,source,timeout),signal));
             check(signal);

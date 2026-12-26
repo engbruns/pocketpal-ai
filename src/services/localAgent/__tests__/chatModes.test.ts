@@ -1,6 +1,6 @@
 import {allowedTools,defaults,clampTurns,CLOUD_DEVICE_NAMES} from '../chatModes';
 describe('chat mode policy',()=>{
- it('starts an ordinary chat without device or web tools',()=>expect(allowedTools(null,defaults(null),true)).toEqual([]));
+ it('defaults to all agent and web tools',()=>expect(allowedTools(null,defaults(null),true)).toHaveLength(11));
  it('exposes local tools only when explicitly enabled and local',()=>{
    expect(allowedTools(null,{agent:true,web:false},true)).toHaveLength(9);
    expect(allowedTools(null,{agent:true,web:false},false)).toEqual([]);
@@ -10,8 +10,8 @@ describe('chat mode policy',()=>{
    expect(allowedTools(null,{agent:false,web:false},false,true)).toEqual([]);
    expect(allowedTools(null,{agent:true,web:false},false,true)).toEqual(CLOUD_DEVICE_NAMES);
    expect(allowedTools(null,{agent:true,web:true},false,true)).toEqual([...CLOUD_DEVICE_NAMES,'web_search','read_url']);
-   expect(CLOUD_DEVICE_NAMES).not.toContain('local_screen');
-   expect(CLOUD_DEVICE_NAMES).not.toContain('local_autopie');
+   expect(CLOUD_DEVICE_NAMES).toContain('local_screen');
+   expect(CLOUD_DEVICE_NAMES).toContain('local_autopie');
  });
  it('allows independent web and agent modes',()=>{
    expect(allowedTools(null,{agent:false,web:true},true)).toEqual(['web_search','read_url']);

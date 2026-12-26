@@ -16,7 +16,7 @@ export class DelegateEngine implements TalentEngine{
   private seq=0;
   private readonly names:string[];
   constructor(private readonly modelName:string,private readonly openWorker:()=>Promise<WorkerHandle>,names:string[],private readonly lookup:(name:string)=>TalentEngine|undefined){
-    this.names=[...new Set(names)].filter(n=>n.startsWith('local_')&&n!=='local_delegate'&&n!=='local_consult'&&n!=='local_mcp'&&n!=='local_screen'&&n!=='local_autopie');
+    this.names=[...new Set(names)].filter(n=>n.startsWith('local_')&&n!=='local_delegate'&&n!=='local_consult'&&n!=='local_mcp');
   }
   toToolDefinition():ToolDefinition{
     return {type:'function',function:{name:this.name,description:'Delegate a concrete executable subtask to the selected on-device GGUF agent. It has a separate limited context and can perform actual permitted phone/ESP actions after confirmation. Choose an appropriate subset of tools, provide exact target IDs/arguments when known, and expect compact observed receipts. The child is not a cloud model and has no hosted web tools or recursive delegation; explicit external tools can still use their own network access. You remain responsible for checking results; if it is more efficient, use direct tools yourself.',parameters:{type:'object',properties:{task:{type:'string',minLength:1,maxLength:2400},tools:{type:'array',items:{type:'string',enum:this.names},minItems:1,maxItems:7}},required:['task','tools'],additionalProperties:false}}};

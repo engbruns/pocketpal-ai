@@ -6,12 +6,12 @@ import {useTheme} from '../hooks';
 import {modelStore,chatSessionStore} from '../store';
 import {ModelOrigin} from '../utils/types';
 import {EspEngine} from '../services/localAgent/EspEngine';
-import {mutationLocked,unlockMutations} from '../services/localAgent/mutationLock';
 import {serverStore} from '../store/ServerStore';
 import {CHATGPT_PLAN_SERVER,planRequest,cancelPlan,type PlanStatus} from '../api/chatGptPlan';
 import {ROOT,TerminalEngine,TERMINAL_HELP,DeviceEngine,saveBridgeKey,clearBridgeKey,hasBridgeKey} from '../services/localAgent/tools';
 import {agentModeStore} from '../services/localAgent/modeStore';
 import {RUNTIME_VERSION} from '../services/localAgent/chatModes';
+import {CAPABILITIES,type Capability} from '../services/localAgent/capabilities';
 import type {ApprovalMode} from '../services/agent/ApprovalSession';
 import {clearMemoryArchive} from '../services/localAgent/memoryStorage';
 import {listRunJournals,clearRunJournals,type RunSummary} from '../services/localAgent/runJournal';
@@ -51,9 +51,7 @@ export const LocalAgentScreen=observer(()=>{
  const [output,setOutput]=useState('');
  const [diagnostics,setDiagnostics]=useState('');
  const [roots,setRoots]=useState<SharedRoot[]>([]);
- const [refusalLocked,setRefusalLocked]=useState(false);
  const activeChatId=chatSessionStore.activeSessionId;
- useEffect(()=>{let active=true;if(activeChatId)void mutationLocked(activeChatId).then(v=>{if(active)setRefusalLocked(v);});else setRefusalLocked(false);return()=>{active=false;};},[activeChatId]);
  const [externalOutput,setExternalOutput]=useState('');
  const [espOutput,setEspOutput]=useState('');
  const [screenPackage,setScreenPackage]=useState('');
@@ -81,15 +79,7 @@ export const LocalAgentScreen=observer(()=>{
  };
  const save=async()=>{try{await saveBridgeKey(key);setKey('');setConfigured(true);}catch(e){report(e);}};
  const forget=async()=>{try{await clearBridgeKey();setKey('');setConfigured(false);}catch(e){report(e);}};
- const chooseApproval=(value:string)=>{
-   if(locked||!agentModeStore.ready)return;
-   if(value==='full'){
-     Alert.alert('Расширенный доступ','Агент сможет создавать и заменять файлы во внутренней папке без запросов. Внешние программы и сетевые запросы сохраняют отдельное подтверждение. После перезапуска вернётся ручной режим.',[
-       {text:'Отмена',style:'cancel'},
-       {text:'Включить',onPress:()=>{if(!modelStore.isGenerationBusy)agentModeStore.setApprovalMode('full');}},
-     ]);
-   }else if(value==='manual'||value==='auto')agentModeStore.setApprovalMode(value as ApprovalMode);
- };
+ const chooseApproval=(value:string)=>{if(locked||!agentModeStore.ready)return;if(value==='inspect'||value==='manual'||value==='auto')agentModeStore.setApprovalMode(value as ApprovalMode);};
  const forgetMemory=()=>Alert.alert('Очистить архив памяти?','Будут удалены только сохранённые снимки AgentMemory. История чатов и рабочие файлы сохранятся.',[
    {text:'Отмена',style:'cancel'},
    {text:'Удалить архив',style:'destructive',onPress:()=>{if(modelStore.isGenerationBusy)return;setBusy(true);void clearMemoryArchive().then(()=>agentModeStore.clearMemoryPreview()).catch(report).finally(()=>setBusy(false));}}
@@ -110,11 +100,11 @@ export const LocalAgentScreen=observer(()=>{
    </Card.Content></Card>
    {section('ПОЛИТИКА ИСПОЛНЕНИЯ')}
    <Card mode="outlined"><Card.Content style={styles.gap}>
-     <Text variant="titleMedium">Защита после отказа</Text>
-     <Text variant="bodySmall">После остановки операции в чате сохраняется режим проверки без изменений. Чтение доступно; запись, внешнее исполнение и управление приложениями заблокированы до ручного снятия защиты. Новый чат независим.</Text>
-     <Text>{refusalLocked?'Изменяющие действия в текущем чате заблокированы':'Дополнительный запрет в текущем чате не установлен'}</Text>
-      {refusalLocked?<Text variant="bodySmall" style={{color:theme.colors.error}}>Этот чат заблокирован для изменений после отказа. Для нового задания снимите запрет или откройте новый чат.</Text>:null}
-     <Button disabled={locked||!activeChatId||!refusalLocked} onPress={()=>{if(!activeChatId)return;const id=activeChatId;Alert.alert('Снять запрет на изменения?','Разрешения на отдельные операции по-прежнему действуют. Отменённая задача не возобновляется автоматически. Отправьте новое поручение.',[{text:'Отмена',style:'cancel'},{text:'Снять запрет',onPress:()=>{if(modelStore.isGenerationBusy)return;void nativeAction(async()=>{await unlockMutations(id);setRefusalLocked(false);});}}]);}}>Снять запрет для текущего чата</Button>
+     <Text variant="titleMedium">Agent capabilities</Text>
+     {Object.entries(CAPABILITIES).map(([key,label])=><View key={key} style={styles.counter}><Text style={{flex:1}}>{label}</Text><Switch disabled={locked||!agentModeStore.ready} value={agentModeStore.capabilities[key as Capability]} onValueChange={v=>agentModeStore.setCapability(key as Capability,v)}/></View>)}
+     <Text variant="bodySmall">Возможности включены по умолчанию. Выключение ограничивает реальные вызовы инструментов. Отказ останавливает текущую задачу, но не блокирует новый запрос навсегда.</Text>
+     <Text variant="bodySmall">Сохранённые разрешения: {agentModeStore.savedApprovals.join(', ')||'нет'}</Text>
+     <Button disabled={locked||!agentModeStore.savedApprovals.length} onPress={()=>agentModeStore.clearApprovals()}>Сбросить сохранённые разрешения</Button>
    </Card.Content></Card>
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <Text variant="titleMedium">Глубина агентного цикла</Text>
@@ -125,12 +115,11 @@ export const LocalAgentScreen=observer(()=>{
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <Text variant="titleMedium">Разрешения агента</Text>
      <RadioButton.Group value={agentModeStore.approvalMode} onValueChange={chooseApproval}>
-       <RadioButton.Item label="Ручное подтверждение" value="manual" disabled={locked||!agentModeStore.ready}/>
-       <RadioButton.Item label="Подтверждать за меня" value="auto" disabled={locked||!agentModeStore.ready}/>
-       <RadioButton.Item label="Полный доступ к рабочей папке" value="full" disabled={locked||!agentModeStore.ready}/>
+       <RadioButton.Item label="Только инспекция" value="inspect" disabled={locked||!agentModeStore.ready}/>
+       <RadioButton.Item label="Выполнение с подтверждением" value="manual" disabled={locked||!agentModeStore.ready}/>
+       <RadioButton.Item label="Автономное выполнение" value="auto" disabled={locked||!agentModeStore.ready}/>
      </RadioButton.Group>
-     <Text variant="bodySmall">{agentModeStore.approvalMode==='manual'?'Запрос разрешения перед изменениями.':agentModeStore.approvalMode==='auto'?'Новые файлы и папки во внутренней директории — автоматически. Замена файлов требует разрешения.':'Создание и замена файлов во внутренней директории — автоматически, с резервной копией. Режим сбрасывается после перезапуска.'}</Text>
-     <Text variant="bodySmall">Для поиска и чтения страниц можно выдать разрешение до конца задачи. Python и внешние изменения требуют индивидуального подтверждения.</Text>
+     <Text variant="bodySmall">В автономном режиме безопасная диагностика и создание новых внутренних файлов не требуют повторных подтверждений. Передача данных облаку, запуск произвольного кода, изменения сторонних приложений, замена данных и запись прошивки требуют отдельного согласия. Android-разрешения остаются обязательными.</Text>
    </Card.Content></Card>
    {section('ПОДПИСКА CHATGPT')}
    <Card mode="outlined"><Card.Content style={styles.gap}>
@@ -152,8 +141,8 @@ export const LocalAgentScreen=observer(()=>{
    </Card.Content></Card>
    {section('ОБЛАЧНЫЙ АГЕНТ — ЭКСПЕРИМЕНТ')}
    <Card mode="outlined"><Card.Content style={styles.gap}>
-     <View style={styles.counter}><Text variant="titleMedium" style={{flex:1}}>Инструменты телефона для удалённой модели</Text><Switch value={agentModeStore.cloudDeviceEnabled} disabled={locked||!agentModeStore.ready} onValueChange={v=>{if(locked||modelStore.isGenerationBusy)return;if(!v){agentModeStore.setCloudDeviceEnabled(false);return;}Alert.alert('Разрешить облачный агент?', 'Выбранному удалённому провайдеру отправляются сообщения чата и результаты разрешённых инструментов, включая содержимое файлов и stdout. Используйте новый тестовый чат и пустые тестовые папки, без ключей и личных данных. Каждый вызов подтверждается отдельно. Доступ отключается после перезапуска.',[{text:'Отмена',style:'cancel'},{text:'Включить эксперимент',onPress:()=>{if(!modelStore.isGenerationBusy)agentModeStore.setCloudDeviceEnabled(true);}}]);}}/></View>
-     <Text variant="bodySmall">Добавьте OpenAI-совместимый сервер в меню моделей, выберите удалённую модель с tool calling, затем включите режим агента в новом чате. Отдельная тарификация API возможна. Это не авторизация Codex или ChatGPT. Файлы, диагностика, Termux, Android, USB-инвентаризация и нативный ESP32-C3 — с индивидуальным согласием. Accessibility, AutoPie и внешние MCP в облачном POC не включены. Hybrid настраивается ниже.</Text>
+     <View style={styles.counter}><Text variant="titleMedium" style={{flex:1}}>Инструменты телефона для удалённой модели</Text><Switch value={agentModeStore.cloudDeviceEnabled} disabled={locked||!agentModeStore.ready} onValueChange={v=>{if(locked||modelStore.isGenerationBusy)return;if(!v){agentModeStore.setCloudDeviceEnabled(false);return;}Alert.alert('Разрешить облачный агент?', 'Выбранному удалённому провайдеру отправляются сообщения чата и результаты разрешённых инструментов, включая содержимое файлов и stdout. Используйте новый тестовый чат и пустые тестовые папки, без ключей и личных данных. Каждый вызов подтверждается отдельно. Настройка сохраняется.',[{text:'Отмена',style:'cancel'},{text:'Включить эксперимент',onPress:()=>{if(!modelStore.isGenerationBusy)agentModeStore.setCloudDeviceEnabled(true);}}]);}}/></View>
+     <Text variant="bodySmall">Добавьте OpenAI-совместимый сервер в меню моделей, выберите удалённую модель с tool calling, затем включите режим агента в новом чате. Отдельная тарификация API возможна. Это не авторизация Codex или ChatGPT. Файлы, диагностика, Termux, Android, USB-инвентаризация и нативный ESP32-C3 — с индивидуальным согласием. Accessibility и AutoPie используют системные разрешения и настройку целевого приложения/рецепта; MCP требует настроенного сервера. Hybrid настраивается ниже.</Text>
    </Card.Content></Card>
    {section('ESP32-C3 — USB')}
     <Card mode="outlined"><Card.Content style={styles.gap}>
