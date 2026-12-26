@@ -391,11 +391,16 @@ internal class LocalWorkspaceBridge(private val context: Context) {
     val name = parts.last()
     val (items,truncated) = children(tree,parent.id,5000)
     check(!truncated && items.none { it.name.equals(name,ignoreCase=true) }) { "Destination exists or cannot be verified unique; no overwrite" }
-    val mime = if (action == "mkdir") Document.MIME_TYPE_DIR else "text/plain"
+    val mime = if (action == "mkdir") Document.MIME_TYPE_DIR else if (name.endsWith(".txt",true)) "text/plain" else "application/octet-stream"
     val created = DocumentsContract.createDocument(resolver,doc(tree,parent.id),mime,name) ?: error("Provider did not create the document")
     try {
-      val n = node(tree,DocumentsContract.getDocumentId(created))
-      check(n.name == name) { "Provider created a different name: " + n.name }
+      var n = node(tree,DocumentsContract.getDocumentId(created))
+      if(n.name != name && action == "write_new" && !n.directory && n.flags and Document.FLAG_SUPPORTS_RENAME != 0) {
+        check(uniqueChildren(tree,parent.id).none { it.id != n.id && it.name.equals(name,ignoreCase=true) }) { "Requested name now occupied; no overwrite" }
+        val renamed = DocumentsContract.renameDocument(resolver,doc(tree,n.id),name) ?: error("Provider cannot preserve exact name")
+        n = node(tree,DocumentsContract.getDocumentId(renamed))
+      }
+      check(n.name == name && uniqueChildren(tree,parent.id).any { it.id==n.id && it.name==name }) { "Provider created a different name: " + n.name }
       if (action == "mkdir") {
         check(n.directory) { "Provider did not create a directory" }
       } else {

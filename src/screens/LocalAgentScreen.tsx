@@ -3,7 +3,7 @@ import {Alert,AppState,ScrollView,StyleSheet,View,Share,Linking} from 'react-nat
 import {Button,Card,Text,TextInput,List,RadioButton,Switch} from 'react-native-paper';
 import {observer} from 'mobx-react';
 import {useTheme} from '../hooks';
-import {modelStore,chatSessionStore} from '../store';
+import {modelStore} from '../store';
 import {ModelOrigin} from '../utils/types';
 import {EspEngine} from '../services/localAgent/EspEngine';
 import {serverStore} from '../store/ServerStore';
@@ -51,7 +51,6 @@ export const LocalAgentScreen=observer(()=>{
  const [output,setOutput]=useState('');
  const [diagnostics,setDiagnostics]=useState('');
  const [roots,setRoots]=useState<SharedRoot[]>([]);
- const activeChatId=chatSessionStore.activeSessionId;
  const [externalOutput,setExternalOutput]=useState('');
  const [espOutput,setEspOutput]=useState('');
  const [screenPackage,setScreenPackage]=useState('');

@@ -93,8 +93,10 @@ internal class LocalEspPort(private val port: UsbSerialPort, private val stop: A
     fun enterRepl() {
         write(byteArrayOf(13, 3, 3), 1000)
         Thread.sleep(150)
+        capture(180)
         write(byteArrayOf(13, 1), 1000)
-        until("raw REPL; CTRL-B to exit\r\n>".toByteArray(), 3500)
+        until("raw REPL; CTRL-B to exit".toByteArray(), 6000)
+        until(byteArrayOf(62), 2000, 256)
     }
     fun leaveRepl() { write(byteArrayOf(2), 1000) }
     fun exec(code: String): String {
@@ -151,7 +153,8 @@ internal object LocalEspBridge {
         }
         val cache = runCatching { sha(readImage(image(ctx))) }.getOrNull()
         return JSONObject().put("devices", devices).put("profile", "ESP32-C3 native USB Serial/JTAG 303a:1001; chip identity checked by ROM")
-            .put("runtime", version).put("cached_sha256", cache ?: JSONObject.NULL)
+            .put("runtime", version).put("cached_sha256", cache ?: JSONObject.NULL).put("installed_runtime",JSONObject.NULL)
+            .put("cache_note","cached_sha256 is firmware stored on the phone, not evidence of firmware installed on the board; use probe")
             .put("note", "USB VID/PID alone is not chip identity. Use a disposable C3 with >=4 MiB flash, rev3 or newer.")
     }
     private fun prepare(ctx: Context, stop: AtomicBoolean): JSONObject {
@@ -272,6 +275,21 @@ print('backup=$backup' if had_main else 'backup=none')
                     }
                 }
                 "probe" -> withPort(ctx,id,stop) { p -> repl(p) { JSONObject().put("status","observed").put("repl",true) } }
+                "program" -> withPort(ctx,id,stop) { p ->
+                    val identity = try { repl(p) { JSONObject().put("status","observed") } }
+                    catch(e: Exception) {
+                        runCatching { p.leaveRepl() }
+                        return@withPort JSONObject().put("status","needs_runtime_check").put("stage","probe")
+                            .put("reason",e.message ?: "REPL unavailable").put("written",false)
+                            .put("next","Check normal boot, USB Serial/JTAG and reset. To install on a spare board explicitly enter ROM BOOT mode, use rom_info and confirmed install_runtime. Do not assume missing MicroPython.")
+                    }
+                    val result = repl(p) { deploy(it,args.getString("source")) }
+                    p.write(byteArrayOf(13,4),1000)
+                    val output=p.capture(3000)
+                    result.put("stage","program").put("identity",identity.optString("identity"))
+                        .put("restart_requested",true).put("output",output)
+                        .put("note","main.py syntax/readback verified. Restart requested; console output is observed, not proof of physical LED behavior.")
+                }
                 "deploy" -> withPort(ctx,id,stop) { p -> repl(p) { deploy(it,args.getString("source")) } }
                 "run" -> withPort(ctx,id,stop) { p ->
                     repl(p) { JSONObject() }

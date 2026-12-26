@@ -1,4 +1,4 @@
-import {Alert, Linking, Platform} from 'react-native';
+import {Alert, Linking, Platform, PermissionsAndroid} from 'react-native';
 import * as FS from '@dr.pogodin/react-native-fs';
 import DeviceInfo from 'react-native-device-info';
 import * as Keychain from 'react-native-keychain';
@@ -484,7 +484,7 @@ export class TermuxEngine implements TalentEngine {
           check(signal);
           const permission=JSON.parse(await NativeLocalTerminal.termuxStatus());
           if(permission.installed!==true)throw Error('Termux не установлен.');
-          if(permission.permission!==true){await NativeLocalTerminal.requestTermuxPermission();check(signal);const after=JSON.parse(await NativeLocalTerminal.termuxStatus());if(after.permission!==true)throw Error('Разрешите Termux RUN_COMMAND в Android и повторите задачу.');}
+          if(permission.permission!==true){const granted=await PermissionsAndroid.request('com.termux.permission.RUN_COMMAND' as Parameters<typeof PermissionsAndroid.request>[0]);check(signal);const after=JSON.parse(await NativeLocalTerminal.termuxStatus());if(granted!==PermissionsAndroid.RESULTS.GRANTED||after.permission!==true)throw new UserDeclined('method_declined');}
           try{
             const result=JSON.parse(await externalWait(NativeLocalTerminal.runTermuxJob(language,source,timeout),signal));
             check(signal);
