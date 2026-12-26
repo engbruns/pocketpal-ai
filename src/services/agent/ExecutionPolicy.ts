@@ -24,6 +24,9 @@ function privateWriteTarget(call:AgentToolCall):string|undefined {
   return undefined;
 }
 
+function actionKey(call:AgentToolCall):string|undefined {
+  try{const a=JSON.parse(call.function.arguments||'{}');return typeof a.action==='string'?JSON.stringify([call.function.name,a.action]):undefined;}catch{return undefined;}
+}
 const isWeb=(name:string)=>name==='web_search'||name==='read_url';
 // Match executor transport errors, not snippets, HTTP statuses or empty hits.
 const transportError=(message:string)=>/^(?:timed out|timeout|network request failed|failed to fetch|fetch failed|network error|internet connection appears to be offline|unable to resolve host|no internet connection)(?:[.!])?$/i.test(message.trim());
@@ -38,6 +41,7 @@ export class ExecutionPolicy {
       : 'A web tool failed twice consecutively due to connection errors. Further calls to that tool are stopped for this task. This is not evidence that the information is absent. Check the connection and retry.';
   }
   readonly disabled=new Set<string>();
+  private declinedActions=new Set<string>();
   private failed=new Map<string,number>();
   private completed=new Map<string,{key:string;outcome:AgentToolOutcome}>();
   private compacted=false;
@@ -58,6 +62,7 @@ export class ExecutionPolicy {
     if(this.denied)return 'Skipped: user declined a previous operation. No further actions in this task.';
     if(this.inspectionOnly&&!inspectionCall(call))return 'Skipped: this task is limited to inspection. No changes or external execution. Do not resume a denied operation; ask the user to unlock actions for a new task if needed.';
     if(this.webTransportBlocked.has(call.function.name))return 'Skipped: two consecutive network transport failures. Do not retry this tool until the next user task.';
+    if(this.declinedActions.has(actionKey(call)??''))return 'Skipped: this operation type was declined for the current task; use a different approved operation, not a bypass.';
     if(this.disabled.has(call.function.name))return 'Skipped: this tool is unavailable for the current task.';
     if((this.failed.get(fingerprint(call))??0)>=2)return 'Skipped: identical call already failed twice. Do not repeat.';
     return undefined;
@@ -93,7 +98,7 @@ export class ExecutionPolicy {
       return;
     }
     if(result.errorCode==='method_declined'){
-      this.disabled.add(name);
+      const key=actionKey(call);if(key)this.declinedActions.add(key);else this.disabled.add(name);
       return;
     }
     if((name==='web_search'||name==='read_url') && /^request failed \((401|403|429)\)$/.test(result.errorMessage)){

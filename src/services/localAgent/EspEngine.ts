@@ -30,7 +30,7 @@ export class EspEngine implements TalentEngine {
         const detail=a.action==='install_runtime'
           ? 'ВНИМАНИЕ: запись официального MicroPython заменит существующую прошивку. Только запасная ESP32-C3 с >=4 МиБ flash, rev3+. Перед подтверждением войдите в ROM: удерживайте BOOT, нажмите RESET, отпустите BOOT. После записи потребуется RESET.\nUSB ID: '+a.device_id+'\nSHA-256: '+a.sha256
           : a.action==='blink'?'Подтвердите запасную ESP32-C3 и светодиод на GPIO '+(a.gpio??8)+' (активный '+(a.active_low===false?'HIGH':'LOW')+'). Период '+(a.period_ms??1000)+' мс. Записать main.py и запустить?\nUSB ID: '+a.device_id+'\n\n'+a.source
-          : a.action==='program'||a.action==='deploy'?'Записать main.py на ESP32-C3? Текущая программа будет остановлена; прежний main.py сохранится в резервную копию.\nUSB ID: '+a.device_id+'\n\n'+a.source
+          : a.action==='program'||a.action==='deploy'?'Записать main.py на ESP32-C3? Текущая программа будет остановлена; прежний main.py сохранится в резервную копию. program также перезапустит плату.\nUSB ID: '+a.device_id+'\n\n'+a.source
           : a.action==='run'?'Остановить текущую программу и перезапустить MicroPython для запуска main.py? USB ID: '+a.device_id
           : a.action==='prepare_runtime'?'Скачать официальный фиксированный MicroPython v1.29.0 для ESP32-C3? На плату ничего не записывается.'
           : 'Операция '+a.action+'; USB ID: '+a.device_id+'. probe может остановить текущий код; rom_info требует режим BOOT.';

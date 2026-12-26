@@ -3,7 +3,7 @@ import type {TalentEngine, TalentResult, ToolDefinition} from '../talents/types'
 import {wrapUntrusted} from '../talents/untrustedContent';
 
 const tags:Record<string,string>={
-  local_esp:'esp32 esp32-c3 supermini микроконтроллер прошивка прошить micropython python usb serial flash firmware deploy',
+  local_esp:'esp32 esp32-c3 supermini микроконтроллер прошивка прошить светодиод мигание мигать моргать blink led micropython python usb serial flash firmware deploy',
   local_workspace:'файл файлы папка папки директория рабочая основная записать создать прочитать найти текст workspace file folder',
   local_shared_workspace:'saf документы подключенная дополнительные директории папка папки рабочая фото фотографии хранилище shared external folder roots',
   local_device:'аккумулятор батарея заряд память устройство телефон android battery device storage',
@@ -51,7 +51,8 @@ export class ToolDiscovery implements TalentEngine {
   }
   visible():ToolDefinition[]{
     const definitions=new Map(this.catalog.filter(d=>this.active.has(d.function.name)).map(d=>[d.function.name,d]));
-    const pinned=['local_memory','web_search','read_url'].filter(n=>definitions.has(n));
+    const espTask=/(esp32|supermini|micropython|светодиод|мигать|blink|прошив)/iu.test(this.task);
+    const pinned=[...(espTask?['local_esp']:[]),'local_memory','web_search','read_url'].filter(n=>definitions.has(n));
     const ranked=this.rank(this.task).filter(x=>x.score>0).map(x=>x.d.function.name);
     const names=[...new Set([...pinned,...this.selected,...ranked,'local_workspace','local_device','local_terminal',...definitions.keys()])].filter(n=>definitions.has(n)).slice(0,5);
     const visible=names.map(n=>definitions.get(n)!);

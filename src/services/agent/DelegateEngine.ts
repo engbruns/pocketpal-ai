@@ -34,7 +34,7 @@ export class DelegateEngine implements TalentEngine{
     let dispatched=false;
     let result:TalentResult|undefined;
     const receipts:{tool:string;type:string;result:string}[]=[];
-    const approval=new ApprovalSession('manual');
+    const approval=ctx.approval??new ApprovalSession('manual');
     try{
       worker=await this.openWorker();
       if(signal.aborted)return fail('Worker cancelled before execution');

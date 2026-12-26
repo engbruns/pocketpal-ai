@@ -23,6 +23,7 @@ export function toolEnabled(name:string,c:Capabilities):boolean{
 // Combined adapters must also check individual operations before dispatch.
 export function operationEnabled(name:string,args:Record<string,unknown>,c:Capabilities):boolean{
  if(!toolEnabled(name,c))return false;
+ if(name==='local_device'&&args.action==='settings')return c.apps;
  if(name==='local_termux'){
   if(args.action==='direct_python'||args.action==='run_python')return c.python;
   if(args.action==='direct_probe'||args.action==='direct_status'||args.action==='status')return c.external||c.termux||c.python;

@@ -18,3 +18,10 @@ describe('ApprovalSession',()=>{
     a.grant('web.search');expect(a.allows('web.search')).toBe(true);expect(a.allows('web.read')).toBe(false);
   });
 });
+
+it('remembers only safe scopes between tasks and never restores dangerous grants',()=>{
+ const persist=jest.fn();const a=new ApprovalSession('manual',[],persist);a.remember('workspace.create');
+ expect(persist).toHaveBeenCalledWith('workspace.create');expect(new ApprovalSession('manual',['workspace.create']).allows('workspace.create')).toBe(true);
+ expect(()=>a.remember('external.command')).toThrow();expect(new ApprovalSession('auto').allows('external.command')).toBe(false);
+ expect(new ApprovalSession('inspect',['workspace.create']).allows('workspace.create')).toBe(false);
+});

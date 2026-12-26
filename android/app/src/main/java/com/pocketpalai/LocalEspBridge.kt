@@ -149,7 +149,9 @@ internal object LocalEspBridge {
         val m = manager(ctx)
         val devices = JSONArray()
         m.deviceList.values.filter(::supported).forEach { d ->
-            devices.put(JSONObject().put("device_id", d.deviceId).put("vid", d.vendorId).put("pid", d.productId).put("permission", m.hasPermission(d)))
+            val driver=runCatching { UsbSerialProber.getDefaultProber().probeDevice(d) }.getOrNull()
+            devices.put(JSONObject().put("device_id", d.deviceId).put("vid", d.vendorId).put("pid", d.productId).put("permission", m.hasPermission(d))
+                .put("driver",driver?.javaClass?.simpleName ?: JSONObject.NULL).put("ports",driver?.ports?.size ?: 0))
         }
         val cache = runCatching { sha(readImage(image(ctx))) }.getOrNull()
         return JSONObject().put("devices", devices).put("profile", "ESP32-C3 native USB Serial/JTAG 303a:1001; chip identity checked by ROM")
@@ -276,17 +278,21 @@ print('backup=$backup' if had_main else 'backup=none')
                 }
                 "probe" -> withPort(ctx,id,stop) { p -> repl(p) { JSONObject().put("status","observed").put("repl",true) } }
                 "program" -> withPort(ctx,id,stop) { p ->
-                    val identity = try { repl(p) { JSONObject().put("status","observed") } }
-                    catch(e: Exception) {
+                    val identity = try {
+                        p.enterRepl()
+                        val info=p.exec("import sys,os\nprint(sys.implementation.name)\nprint(os.uname().machine)")
+                        require(info.contains("micropython",true) && (info.contains("ESP32C3",true)||info.contains("ESP32-C3",true))) { "Expected MicroPython on ESP32-C3" }
+                        info
+                    } catch(e: Exception) {
                         runCatching { p.leaveRepl() }
                         return@withPort JSONObject().put("status","needs_runtime_check").put("stage","probe")
                             .put("reason",e.message ?: "REPL unavailable").put("written",false)
                             .put("next","Check normal boot, USB Serial/JTAG and reset. To install on a spare board explicitly enter ROM BOOT mode, use rom_info and confirmed install_runtime. Do not assume missing MicroPython.")
                     }
-                    val result = repl(p) { deploy(it,args.getString("source")) }
+                    val result = try { deploy(p,args.getString("source")) } finally { runCatching { p.leaveRepl() } }
                     p.write(byteArrayOf(13,4),1000)
                     val output=p.capture(3000)
-                    result.put("stage","program").put("identity",identity.optString("identity"))
+                    result.put("stage","program").put("identity",identity.take(250))
                         .put("restart_requested",true).put("output",output)
                         .put("note","main.py syntax/readback verified. Restart requested; console output is observed, not proof of physical LED behavior.")
                 }

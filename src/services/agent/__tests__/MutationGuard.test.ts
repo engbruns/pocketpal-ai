@@ -21,3 +21,8 @@ describe('explicit inspection intent',()=>{
     for(const s of ['Создай файл, прочитай и вычисли SHA-256','Прочитай файл и создай отчёт','Read the file and write a summary file','Найди документацию','Проверь наличие python и git в Termux','Вычисли сумму квадратов через Python'])expect(explicitReadOnly(s)).toBe(false);
   });
 });
+
+it('does not make ordinary ESP or REPL diagnostic requests inspection-only',()=>{
+ for(const prompt of ['Проверь подключённую ESP32 и наличие MicroPython REPL','Проверь файл main.py на ESP32','Заставь светодиод мигать раз в секунду'])expect(explicitReadOnly(prompt)).toBe(false);
+ expect(explicitReadOnly('Только чтение. Не изменяй файлы на ESP32.')).toBe(true);
+});

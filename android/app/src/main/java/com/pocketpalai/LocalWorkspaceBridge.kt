@@ -396,11 +396,11 @@ internal class LocalWorkspaceBridge(private val context: Context) {
     try {
       var n = node(tree,DocumentsContract.getDocumentId(created))
       if(n.name != name && action == "write_new" && !n.directory && n.flags and Document.FLAG_SUPPORTS_RENAME != 0) {
-        check(uniqueChildren(tree,parent.id).none { it.id != n.id && it.name.equals(name,ignoreCase=true) }) { "Requested name now occupied; no overwrite" }
+        check(uniqueChildren(tree,parent).none { it.id != n.id && it.name.equals(name,ignoreCase=true) }) { "Requested name now occupied; no overwrite" }
         val renamed = DocumentsContract.renameDocument(resolver,doc(tree,n.id),name) ?: error("Provider cannot preserve exact name")
         n = node(tree,DocumentsContract.getDocumentId(renamed))
       }
-      check(n.name == name && uniqueChildren(tree,parent.id).any { it.id==n.id && it.name==name }) { "Provider created a different name: " + n.name }
+      check(n.name == name && uniqueChildren(tree,parent).any { it.id==n.id && it.name==name }) { "Provider created a different name: " + n.name }
       if (action == "mkdir") {
         check(n.directory) { "Provider did not create a directory" }
       } else {
