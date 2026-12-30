@@ -31,3 +31,13 @@ it('retains encrypted reasoning only with exactly matching context and calls',()
   expect(planBody('m',{messages:[{role:'user',content:'other'},...messages.slice(1)]} as any,[group]).input.some(x=>x.type==='reasoning')).toBe(false);
   expect(r).not.toHaveProperty('reasoning_content');
 });
+
+it('maps explicit prepared image inputs without treating bytes as ordinary text',()=>{
+ const url='data:image/jpeg;base64,AQID';
+ const messages=[{role:'user',content:[{type:'text',text:'Inspect this'},{type:'image_url',image_url:{url}}]}];
+ expect(planBody('m',{messages} as any).input).toEqual([{role:'user',content:[{type:'input_text',text:'Inspect this'},{type:'input_image',image_url:url,detail:'auto'}]}]);
+ for(const bad of ['file:///private.jpg','https://example.test/a.jpg','data:text/plain;base64,AQID']){
+  expect(()=>planBody('m',{messages:[{role:'user',content:[{type:'image_url',image_url:{url:bad}}]}]} as any)).toThrow();
+ }
+ expect(()=>planBody('m',{messages:[{role:'assistant',content:[{type:'image_url',image_url:{url}}]}]} as any)).toThrow();
+});

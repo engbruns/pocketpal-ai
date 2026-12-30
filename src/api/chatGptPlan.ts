@@ -46,7 +46,7 @@ export class ChatGPTPlanCompletionEngine implements CompletionEngine{
     const body=planBody(this.model,{...params,messages} as ApiCompletionParams,this.groups);
     if(JSON.stringify(body).length>2*1024*1024)throw Error('Chat with attachments exceeds 2 MiB request limit. Start a new chat or use fewer images.');
     const response=await planRequest<any>('response',{registration:this.registration,body});
-    planUsageStore.record(response?.usage);
+    planUsageStore.record(response?.usage,response?.pocketpal_rate_headers,response?.pocketpal_rate_header_names);
     if(this.stopped)return {text:'',content:'',interrupted:true};
     const result=planResult(response);
     const group=planReasoningGroup(body.input,response,result);

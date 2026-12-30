@@ -99,7 +99,7 @@ internal class ChatGptPlanBridge(private val context:Context) {
     while(true){check();val n=input.read(buffer);if(n<0)break;require(out.size()+n<=limit){"Response too large"};out.write(buffer,0,n)}
     return out.toByteArray()
   }
-  private fun <T> http(url:String,method:String,body:String?,type:String?,token:String?,read:(InputStream)->T):T{
+  private fun <T> http(url:String,method:String,body:String?,type:String?,token:String?,onHeaders:((HttpURLConnection)->Unit)?=null,read:(InputStream)->T):T{
     check()
     val u=URL(url);require(u.protocol=="https"&&u.userInfo==null&&u.port==-1&&u.host in setOf("auth.openai.com","api.openai.com"))
     val conn=u.openConnection() as HttpURLConnection
@@ -110,6 +110,7 @@ internal class ChatGptPlanBridge(private val context:Context) {
       if(token!=null)conn.setRequestProperty("Authorization","Bearer $token")
       if(body!=null){conn.doOutput=true;conn.setRequestProperty("Content-Type",type);conn.outputStream.use{it.write(body.toByteArray(Charsets.UTF_8))}}
       val code=conn.responseCode
+      onHeaders?.invoke(conn)
       if(code !in 200..299 && url==tokenUrl){
         val known=setOf("invalid_grant","invalid_client","invalid_request","invalid_scope","unauthorized_client","unsupported_grant_type","access_denied","server_error","temporarily_unavailable")
         val oauthError=try{conn.errorStream?.use{JSONObject(String(bounded(it,16384),Charsets.UTF_8)).optString("error")}}catch(_:Exception){null}
@@ -355,7 +356,19 @@ internal class ChatGptPlanBridge(private val context:Context) {
     val body=payload.getJSONObject("body")
     require(body.getBoolean("stream")&&!body.getBoolean("store")&&body.getJSONArray("input").length()>0)
     require(body.toString().length<=2*1024*1024){"Input exceeds alpha limit"}
-    return http("$resource/responses","POST",body.toString(),"application/json",data.getString("access_token")){input->
+    val rateHeaders=JSONObject()
+    val names=JSONArray()
+    return http("$resource/responses","POST",body.toString(),"application/json",data.getString("access_token"),onHeaders={conn->
+      val allowed=setOf("x-ratelimit-limit-requests","x-ratelimit-remaining-requests","x-ratelimit-reset-requests","x-ratelimit-limit-tokens","x-ratelimit-remaining-tokens","x-ratelimit-reset-tokens","retry-after")
+      for(name in allowed){
+        val value=conn.getHeaderField(name)
+        if(value!=null&&value.length<=64&&value.matches(Regex("[A-Za-z0-9 .:,-]+")))rateHeaders.put(name,value)
+      }
+      // Discover only field names, never unknown header values, tokens or cookies.
+      conn.headerFields.keys.filterNotNull().map{it.lowercase()}.distinct().sorted().filter{
+        it.matches(Regex("[a-z0-9-]{1,80}"))&&(it.contains("ratelimit")||it.contains("rate-limit")||it.contains("quota")||it.contains("usage"))
+      }.take(30).forEach{names.put(it)}
+    }){input->
       val reader=input.bufferedReader(Charsets.UTF_8)
       var count=0L
       while(true){
@@ -364,7 +377,7 @@ internal class ChatGptPlanBridge(private val context:Context) {
         val raw=s.substring(5).trim();if(raw.isEmpty()||raw=="[DONE]")continue
         val event=JSONObject(raw)
         when(event.optString("type")){
-          "response.completed"->return@http event.getJSONObject("response")
+          "response.completed"->return@http event.getJSONObject("response").put("pocketpal_rate_headers",rateHeaders).put("pocketpal_rate_header_names",names)
           "response.failed","response.incomplete","error"->{
             val err=event.optJSONObject("response")?.optJSONObject("error")?:event
             val code=err.optString("code")

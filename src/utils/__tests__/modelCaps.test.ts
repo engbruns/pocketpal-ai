@@ -343,3 +343,10 @@ describe('resolveModelCaps', () => {
     });
   });
 });
+
+it('offers explicit SIWC attachment attempts without claiming model capability is verified',()=>{
+ const model={...remoteModel(),id:'plan',serverId:'chatgpt-plan'};
+ const caps=resolveModelCaps(model,env({activeModelId:'plan'}));
+ expect(caps.vision).toBe('unknown');expect(caps.visionActive).toBe(true);
+ expect(resolveModelCaps(model,env()).visionActive).toBe(false);
+});

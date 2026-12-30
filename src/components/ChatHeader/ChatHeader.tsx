@@ -66,7 +66,10 @@ export const ChatHeader: React.FC = observer(() => {
           <Text variant="bodySmall">Завершённые ответы API: {planUsageStore.responses}</Text>
           <Text variant="bodySmall">Вход: {planUsageStore.input.toLocaleString()} · выход: {planUsageStore.output.toLocaleString()}</Text>
           {planUsageStore.withoutUsage>0?<Text variant="bodySmall">Без полной статистики: {planUsageStore.withoutUsage}</Text>:null}
-          <Text variant="bodySmall">Токены не равны процентам подписки.</Text>
+          <Text variant="bodySmall">Токены и технические API-лимиты не равны процентам подписки.</Text>
+          {planUsageStore.observedAt?<Text variant="bodySmall">Последний ответ: {new Date(planUsageStore.observedAt).toLocaleTimeString()}</Text>:null}
+          {Object.entries(planUsageStore.rateHeaders).map(([k,v])=><Text key={k} selectable variant="bodySmall">{k}: {v}</Text>)}
+          {planUsageStore.rateHeaderNames.length?<Text selectable variant="bodySmall">Поля лимитов: {planUsageStore.rateHeaderNames.join(', ')}</Text>:<Text variant="bodySmall">Серверные поля лимитов пока не обнаружены.</Text>}
           <Button compact onPress={()=>{setUsageOpen(false);void Linking.openURL('https://chatgpt.com/settings/usage').catch(()=>{});}}>Управление лимитами</Button>
         </View>
       </Menu>:null}
