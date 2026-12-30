@@ -49,13 +49,15 @@ internal object LocalAttachmentBridge {
         return JSONObject().put("data_url","data:image/jpeg;base64,"+Base64.encodeToString(bytes,Base64.NO_WRAP))
     }
     fun copyImage(ctx:Context,uri:String):JSONObject = save(ctx,jpeg(ctx,uri))
-    fun saveWindow(ctx:Context,bitmap:Bitmap):JSONObject {
+    fun saveWindow(ctx:Context,bitmap:Bitmap):JSONObject = save(ctx,windowBytes(bitmap))
+    fun encodeWindow(bitmap:Bitmap):JSONObject = JSONObject().put("data_url","data:image/jpeg;base64,"+Base64.encodeToString(windowBytes(bitmap),Base64.NO_WRAP))
+    private fun windowBytes(bitmap:Bitmap):ByteArray {
         val scale=minOf(1.0,1440.0/maxOf(bitmap.width,bitmap.height))
         val scaled=Bitmap.createScaledBitmap(bitmap,maxOf(1,(bitmap.width*scale).toInt()),maxOf(1,(bitmap.height*scale).toInt()),true)
         try {
             for(quality in listOf(88,78,66,55,42)){
                 val out=ByteArrayOutputStream();check(scaled.compress(Bitmap.CompressFormat.JPEG,quality,out))
-                if(out.size()<=250000)return save(ctx,out.toByteArray())
+                if(out.size()<=250000)return out.toByteArray()
             }
             error("Window image too detailed; use a cropped screenshot")
         }finally{if(scaled!==bitmap)scaled.recycle()}

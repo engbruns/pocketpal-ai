@@ -118,6 +118,28 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
     }
   }
   override fun screenImage(promise:Promise) = LocalScreenService.windowImage(promise)
+  override fun armScreenSession(packageName:String,mode:String,promise:Promise){
+    if(mode!="read"&&mode!="control"){promise.reject("SCREEN_SCOPE","Invalid session mode");return}
+    LocalScreenService.arm(ctx,packageName,promise,mode=="control")
+  }
+  override fun awaitScreenSetup(promise:Promise){
+    val activity=ctx.currentActivity ?: run{promise.reject("NO_ACTIVITY","Open PocketPal first");return}
+    val main=Handler(Looper.getMainLooper())
+    main.post{
+      try {
+        if(LocalScreenService.ready()){promise.resolve("{\"status\":\"ready\"}");return@post}
+        activity.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        val deadline=android.os.SystemClock.elapsedRealtime()+120000L
+        fun poll(){
+          if(LocalAgentTaskControl.stopRequested()){promise.reject("CANCELLED","Task stopped");return}
+          if(LocalScreenService.ready()&&MainActivity.resumedForChatGptSignIn&&ctx.currentActivity?.hasWindowFocus()==true){promise.resolve("{\"status\":\"ready\"}");return}
+          if(android.os.SystemClock.elapsedRealtime()>=deadline){promise.resolve("{\"status\":\"setup_timeout\"}");return}
+          main.postDelayed({poll()},400L)
+        }
+        main.postDelayed({poll()},400L)
+      }catch(e:Exception){promise.reject("SCREEN_SETUP",e.message,e)}
+    }
+  }
   override fun screenStatus(promise:Promise) = LocalScreenService.status(promise)
   override fun armScreen(packageName:String,promise:Promise) = LocalScreenService.arm(ctx,packageName,promise)
   override fun disarmScreen(promise:Promise) = LocalScreenService.disarm(promise)

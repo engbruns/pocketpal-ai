@@ -22,6 +22,8 @@ export interface Spec extends TurboModule {
   screenStatus(): Promise<string>;
   screenImage(): Promise<string>;
   armScreen(packageName: string): Promise<string>;
+  armScreenSession(packageName:string,mode:string):Promise<string>;
+  awaitScreenSetup():Promise<string>;
   disarmScreen(): Promise<string>;
   screenOp(action: string, snapshot: string, node: string, value: string): Promise<string>;
   openAccessibilitySettings(): Promise<string>;

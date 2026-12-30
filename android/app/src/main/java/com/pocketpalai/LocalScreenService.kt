@@ -18,15 +18,16 @@ import java.util.UUID
 
 /**
  * Explicitly enabled Android service, armed by the user for one visible
- * package for at most five minutes and revoked at run end. No event logging,
- * screenshots, global gestures or passive collection. Snapshot-local node
+ * package for at most five minutes and revoked at run end. Explicit on-demand
+ * window observations, no passive capture, global coordinates or event logging. Snapshot-local node
  * identifiers must be revalidated against the current window before action.
  */
 class LocalScreenService : AccessibilityService() {
-  private data class Scope(val pkg:String,val until:Long)
+  private data class Scope(val pkg:String,val until:Long,val control:Boolean,val session:String=UUID.randomUUID().toString())
   private data class Target(val path:List<Int>,val signature:String)
   private data class Snapshot(val id:String,val window:Int,val pkg:String,val created:Long,val targets:List<Target>,val nodes:JSONArray)
   private var latest:Snapshot?=null
+  private var actions=0
   override fun onServiceConnected() {
     super.onServiceConnected()
     instance=this
@@ -43,7 +44,7 @@ class LocalScreenService : AccessibilityService() {
     runCatching { val info=serviceInfo;info.packageNames=arrayOf(scope?.pkg?:packageName);serviceInfo=info }
   }
   private fun clearScope(){
-    scope=null;latest=null;configureEvents()
+    scope=null;latest=null;actions=0;configureEvents()
   }
   private fun activeScope():Scope {
     check(!LocalAgentTaskControl.stopRequested()){"Agent task stopped"}
@@ -113,7 +114,7 @@ class LocalScreenService : AccessibilityService() {
   /** Explicit composer action, not an unattended screenshot stream.
    * Check the selected package, visible window and sensitive nodes both before
    * and after capture. Protected windows are rejected by the Android API. */
-  private fun image(promise:Promise){
+  private fun image(promise:Promise,inline:Boolean=false){
     check(android.os.Build.VERSION.SDK_INT>=34) { "Window screenshots require Android 14+" }
     val before=capture()
     val allowed=activeScope()
@@ -127,7 +128,11 @@ class LocalScreenService : AccessibilityService() {
             val raw=android.graphics.Bitmap.wrapHardwareBuffer(buffer,result.colorSpace) ?: error("No image")
             try{
               val software=raw.copy(android.graphics.Bitmap.Config.ARGB_8888,false) ?: error("No image")
-              try { promise.resolve(LocalAttachmentBridge.saveWindow(this@LocalScreenService,software).put("package",before.pkg).toString()) }
+              try {
+                val image=if(inline)LocalAttachmentBridge.encodeWindow(software) else LocalAttachmentBridge.saveWindow(this@LocalScreenService,software)
+                if(inline)image.put("observation",json(after))
+                promise.resolve(image.put("package",before.pkg).toString())
+              }
               finally{software.recycle()}
             }finally{raw.recycle()}
           }
@@ -135,8 +140,66 @@ class LocalScreenService : AccessibilityService() {
       }
     })
   }
+  // Consequential controls are not eligible for autonomous node actions.
+  // Labels cannot guarantee semantic safety; unknown effects still stop the run.
+  private fun consequential(n:AccessibilityNodeInfo):Boolean {
+    val q=ArrayDeque<AccessibilityNodeInfo>();q.add(n);var count=0
+    val risk=Regex("\\b(send|submit|delete|uninstall|install|purchase|pay|transfer|reset|grant|allow|share|sign in|log in|pair|confirm|authorize)\\b|отправить|удалить|установить|оплатить|перевести|сбросить|разрешить|поделиться|войти|сопряжение|подтвердить",RegexOption.IGNORE_CASE)
+    while(q.isNotEmpty()){
+      val item=q.removeFirst()
+      if(++count>40)return true
+      if(sensitive(item)||risk.containsMatchIn(listOf(item.text,item.contentDescription,item.hintText).joinToString(" ")))return true
+      for(i in 0 until item.childCount)item.getChild(i)?.let{q.add(it)}
+    }
+    return false
+  }
+  private fun afterAction(s:Scope,promise:Promise,deadline:Long){
+    try{
+      check(activeScope()==s){"Screen scope changed"}
+      val after=capture()
+      promise.resolve(json(after).put("status","observed").put("action_accepted",true).put("task_verified",false).toString())
+    }catch(e:Exception){
+      if(scope==s&&!LocalAgentTaskControl.stopRequested()&&SystemClock.elapsedRealtime()<deadline){
+        main.postDelayed({afterAction(s,promise,deadline)},250L)
+      }else promise.resolve(JSONObject().put("status","unknown").put("action_accepted",true).put("reason","Action accepted; selected window is not inspectable after action. Do not replay.").toString())
+    }
+  }
+  private fun openSelected(promise:Promise){
+    val s=activeScope()
+    val visible=runCatching{root(s)}.isSuccess
+    if(!visible){
+      val intent=packageManager.getLaunchIntentForPackage(s.pkg)?:error("Selected app has no launcher")
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      startActivity(intent)
+    }
+    val deadline=SystemClock.elapsedRealtime()+8000L
+    fun poll(){
+      try{
+        check(activeScope()==s){"Screen scope changed"}
+        val result=capture()
+        promise.resolve(json(result).put("status","observed").put("launched",!visible).toString())
+      }catch(e:Exception){
+        if(scope==s&&!LocalAgentTaskControl.stopRequested()&&SystemClock.elapsedRealtime()<deadline)
+          main.postDelayed({poll()},350L)
+        else promise.resolve(JSONObject().put("status","window_unavailable").put("reason",e.message?:"Selected window unavailable").put("note","Open the approved app manually or in split screen, then use snapshot. No UI action has been executed.").toString())
+      }
+    }
+    main.postDelayed({poll()},if(visible)0L else 500L)
+  }
+  private fun returnChat(promise:Promise){
+    val s=activeScope()
+    val active=rootInActiveWindow?.packageName?.toString()
+    val ownVisible=active==packageName||windows.any{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION&&it.root?.packageName?.toString()==packageName}
+    if(ownVisible){promise.resolve("{\"status\":\"chat_visible\"}");return}
+    check(active==s.pkg){"Another app is active; return to chat manually"}
+    val intent=packageManager.getLaunchIntentForPackage(packageName)?:error("Chat launcher unavailable")
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    startActivity(intent)
+    promise.resolve("{\"status\":\"return_requested\"}")
+  }
   private fun apply(action:String,id:String,node:String,value:String,promise:Promise){
-    val s=activeScope();val old=latest?:error("Read a fresh snapshot first")
+    val s=activeScope();check(s.control){"Session permits observation only"};check(actions<30){"Screen action budget exhausted"}
+    val old=latest?:error("Read a fresh snapshot first")
     check(old.id==id&&old.pkg==s.pkg&&SystemClock.elapsedRealtime()-old.created<=60000) { "Stale snapshot; read again" }
     val i=node.toIntOrNull()?:error("Use an exact snapshot node id")
     val target=old.targets.getOrNull(i)?:error("Unknown snapshot node")
@@ -147,6 +210,7 @@ class LocalScreenService : AccessibilityService() {
     var n=root(s)
     for(index in target.path)n=n.getChild(index)?:error("Node no longer exists")
     check(n.windowId==old.window&&signature(n)==target.signature&&n.isVisibleToUser&&n.isEnabled&&!sensitive(n)) { "Node changed or is unavailable" }
+    check(!consequential(n)){"This control needs manual confirmation outside screen automation; no action performed"}
     val code=when(action){
       "click"-> {check(n.isClickable);AccessibilityNodeInfo.ACTION_CLICK}
       "long_click"->{check(n.isLongClickable);AccessibilityNodeInfo.ACTION_LONG_CLICK}
@@ -157,18 +221,10 @@ class LocalScreenService : AccessibilityService() {
     }
     latest=null // one action per snapshot; never reuse an old target
     val args=if(action=="set_text")Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)}else null
+    actions++
     val accepted=if(args==null)n.performAction(code)else n.performAction(code,args)
     if(!accepted){promise.resolve(JSONObject().put("status","failed").put("action_accepted",false).toString());return}
-    Handler(Looper.getMainLooper()).postDelayed({
-      try{
-        val after=capture()
-        promise.resolve(json(after).put("status","observed").put("action_accepted",true)
-          .put("task_verified",false).toString())
-      }catch(e:Exception){
-        promise.resolve(JSONObject().put("status","unknown").put("action_accepted",true)
-          .put("reason","Action accepted; post-action state unavailable. Inspect manually.").toString())
-      }
-    },300L)
+    main.postDelayed({afterAction(s,promise,SystemClock.elapsedRealtime()+3500L)},350L)
   }
   companion object {
     @Volatile private var instance:LocalScreenService?=null
@@ -180,23 +236,26 @@ class LocalScreenService : AccessibilityService() {
         p.contains("systemui")||p.contains("settings")||p.contains("bank")||p.contains("wallet")||
         p.contains("authenticator")||p=="com.termux"||p=="com.autopi"
     }
+    fun ready():Boolean=instance!=null
     fun status(promise:Promise){
       main.post{
         val s=scope;val left=if(s==null)0L else (s.until-SystemClock.elapsedRealtime()).coerceAtLeast(0)
         if(s!=null&&left==0L)instance?.clearScope()
         promise.resolve(JSONObject().put("service_enabled",instance!=null)
           .put("armed",instance!=null&&left>0).put("package",if(left>0)s?.pkg?:JSONObject.NULL else JSONObject.NULL)
-          .put("remaining_ms",left).toString())
+          .put("remaining_ms",left).put("mode",if(left>0&&s?.control==true)"control" else "read").toString())
       }
     }
-    fun arm(context:Context,pkg:String,promise:Promise){
+    fun arm(context:Context,pkg:String,promise:Promise,control:Boolean=true){
       main.post{
         try{
           val service=instance?:error("Enable the service manually in Android Accessibility settings")
           require(pkg.matches(Regex("[A-Za-z0-9_.]{1,200}"))&&!blocked(pkg,context.packageName)) { "Application scope is not supported" }
           check(context.packageManager.getLaunchIntentForPackage(pkg)!=null) { "Choose exact installed launcher package" }
-          scope=Scope(pkg,SystemClock.elapsedRealtime()+300000L);service.latest=null;service.configureEvents()
-          promise.resolve(JSONObject().put("armed",true).put("package",pkg).put("duration_ms",300000).toString())
+          scope=Scope(pkg,SystemClock.elapsedRealtime()+300000L,control);service.latest=null;service.actions=0;service.configureEvents()
+          val armed=scope
+          main.postDelayed({if(scope==armed)instance?.clearScope()},300000L)
+          promise.resolve(JSONObject().put("armed",true).put("package",pkg).put("duration_ms",300000).put("mode",if(control)"control" else "read").toString())
         }catch(e:Exception){promise.reject("SCREEN_SCOPE",e.message,e)}
       }
     }
@@ -214,8 +273,13 @@ class LocalScreenService : AccessibilityService() {
       main.post{
         try{
           val service=instance?:error("Accessibility service not enabled")
-          if(action=="snapshot")promise.resolve(service.json(service.capture()).toString())
-          else service.apply(action,snapshot,node,value,promise)
+          when(action){
+            "snapshot"->promise.resolve(service.json(service.capture()).toString())
+            "observe"->service.image(promise,true)
+            "open"->service.openSelected(promise)
+            "return"->service.returnChat(promise)
+            else->service.apply(action,snapshot,node,value,promise)
+          }
         }catch(e:Exception){promise.reject("SCREEN",e.message,e)}
       }
     }
