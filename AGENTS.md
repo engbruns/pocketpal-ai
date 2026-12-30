@@ -26,3 +26,6 @@ Read [ESP32-C3 / Hybrid acceptance checklist](docs/POCKETPAL_060_DEMO.md) before
 
 ## Vision and Everyday Agent checkpoint
 Read [POCKETPAL_062_VISION.md](docs/POCKETPAL_062_VISION.md) for attachment, clipboard, screen, permission and quota requirements. Keep scope explicit, no background clipboard capture, protected screen bypass or inferred subscription percentages. Preserve ESP/Hybrid baseline and outstanding Reliable Agent/Legacy work.
+
+
+Read [prospective directions](docs/POCKETPAL_PROSPECTIVE_DIRECTIONS.md) for Unsloth/Experiential Labs/model routing. Do not mark roadmap items implemented without tests.

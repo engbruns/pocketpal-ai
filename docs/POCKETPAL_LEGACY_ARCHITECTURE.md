@@ -128,3 +128,7 @@ P3: self-building и набор данных для опционального f
 4. Следом сценарий Legacy: облако создаёт версионируемый навык → проверка → локальное исполнение того же навыка → проверка без сети → журнал и повторное использование. Сравнить число вызовов, расход токенов, время, успешность, нагрев по возможности.
 5. Не переписывать ядро и не выпускать новый APK только ради документации. Реализацию, тесты, коммит, CI и реальные device outcomes фиксировать отдельно.
 
+
+
+## Prospective additions (2026-12-31)
+See [POCKETPAL_PROSPECTIVE_DIRECTIONS.md](POCKETPAL_PROSPECTIVE_DIRECTIONS.md) for Unsloth external training, Experiential Labs optional inference and specialist model routing. These are plans, not shipped features. Immediate P0 is reliable autonomous app-scoped screen execution.
