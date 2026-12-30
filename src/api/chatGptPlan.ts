@@ -43,14 +43,16 @@ export class ChatGPTPlanCompletionEngine implements CompletionEngine{
       return {...message,content:parts};
     }));
     if(this.stopped)return {text:'',content:'',interrupted:true};
-    const body=planBody(this.model,{...params,messages} as ApiCompletionParams,this.groups);
+    const frames=(params as ApiCompletionParams&{screenFrames?:ReadonlyMap<string,string>}).screenFrames;
+    if(frames)this.groups=[]; // no encrypted reasoning prefix retaining screen pixels between tasks
+    const body=planBody(this.model,{...params,messages} as ApiCompletionParams,this.groups,frames);
     if(JSON.stringify(body).length>2*1024*1024)throw Error('Chat with attachments exceeds 2 MiB request limit. Start a new chat or use fewer images.');
     const response=await planRequest<any>('response',{registration:this.registration,body});
     planUsageStore.record(response?.usage,response?.pocketpal_rate_headers,response?.pocketpal_rate_header_names);
     if(this.stopped)return {text:'',content:'',interrupted:true};
     const result=planResult(response);
     const group=planReasoningGroup(body.input,response,result);
-    if(group){this.groups=[...this.groups.filter(g=>body.input.some((item:any)=>item.type==='reasoning'&&g.items.some((old:any)=>old.id===item.id))),group].slice(-8);}else this.groups=[];
+    if(group&&!frames){this.groups=[...this.groups.filter(g=>body.input.some((item:any)=>item.type==='reasoning'&&g.items.some((old:any)=>old.id===item.id))),group].slice(-8);}else this.groups=[];
     // Initial alpha consumes SSE natively and exposes only the verified completed step.
     callback?.({content:result.content,accumulated_text:result.content,tool_calls:result.tool_calls});
     return result;

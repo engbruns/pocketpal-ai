@@ -25,7 +25,7 @@ const readActions:Record<string,string[]>={
   local_shared_workspace:['roots','location','list','stat','read','hash','batch_plan','batch_preview'],
   local_device:['battery','storage','info'],
   local_android:['apps','usb','usb_details'],
-  local_screen:['status','snapshot'],
+  local_screen:['status','snapshot','observe','return'],
   local_termux:['status','list','find','read','direct_status','direct_probe'],
   local_autopie:['status'],
   local_esp:['status'],
@@ -43,6 +43,7 @@ export function inspectionCall(call:AgentToolCall):boolean{
       const c=typeof a.command==='string'?a.command.trim():'';
       return /^(?:help|pwd|date|uname(?: -r)?|id|getprop ro\.(?:product\.model|build\.version\.release|product\.cpu\.abi)|ls(?: [^\r\n]+)?|cat [^\r\n]+|find [^\r\n]+)$/.test(c);
     }
+    if(name==='local_screen'&&a.action==='request_scope')return a.mode==='read';
     return readActions[name]?.includes(a.action)===true;
   }catch{return false;}
 }

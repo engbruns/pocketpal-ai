@@ -6,10 +6,11 @@ const namespace='pocketpal';
 export type PlanReasoningGroup={prefix:string;calls:string;items:unknown[]};
 // Only reattach encrypted reasoning to an exact matching prior input prefix
 // and tool-call set in the live engine. Never expose it in the transcript.
-export function planBody(model:string,params:ApiCompletionParams,groups:PlanReasoningGroup[]=[]){
+export function planBody(model:string,params:ApiCompletionParams,groups:PlanReasoningGroup[]=[],frames?:ReadonlyMap<string,string>){
   const input:any[]=[];
   const raw=params as any;
   const calls=new Set<string>();
+  const screenCalls=new Set<string>();
   for(const m of raw.messages??[]){
     if(m.role==='system'||m.role==='developer'){
       if(typeof m.content!=='string')throw Error('ChatGPT plan alpha supports text instructions only');
@@ -17,7 +18,10 @@ export function planBody(model:string,params:ApiCompletionParams,groups:PlanReas
     }
     if(m.role==='tool'){
       if(!calls.has(m.tool_call_id)||typeof m.content!=='string')throw Error('Unmatched tool result');
-      input.push({type:'function_call_output',call_id:m.tool_call_id,output:m.content});continue;
+      const frame=screenCalls.has(m.tool_call_id)?frames?.get(m.content):undefined;
+      const output=frame&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(frame)&&frame.length<=350000
+        ?[{type:'input_text',text:m.content},{type:'input_image',image_url:frame,detail:'auto'}]:m.content;
+      input.push({type:'function_call_output',call_id:m.tool_call_id,output});continue;
     }
     if(m.role!=='user'&&m.role!=='assistant')throw Error('Unsupported ChatGPT plan message');
     if(Array.isArray(m.content)){
@@ -39,6 +43,7 @@ export function planBody(model:string,params:ApiCompletionParams,groups:PlanReas
     for(const tc of m.tool_calls??[]){
       if(m.role!=='assistant'||!tc.id||calls.has(tc.id)||!tc.function?.name)throw Error('Invalid function call history');
       calls.add(tc.id);
+      if(tc.function.name==='local_screen'){try{if(JSON.parse(tc.function.arguments).action==='observe')screenCalls.add(tc.id);}catch{}}
       input.push({type:'function_call',call_id:tc.id,name:tc.function.name,namespace,arguments:tc.function.arguments});
     }
   }

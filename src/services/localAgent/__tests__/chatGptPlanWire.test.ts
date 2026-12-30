@@ -41,3 +41,13 @@ it('maps explicit prepared image inputs without treating bytes as ordinary text'
  }
  expect(()=>planBody('m',{messages:[{role:'assistant',content:[{type:'image_url',image_url:{url}}]}]} as any)).toThrow();
 });
+
+it('attaches only a current run-owned image to the matching screen observation, never arbitrary tool output',()=>{
+ const image='data:image/jpeg;base64,AQID',receipt='native observation receipt';
+ const messages=[{role:'user',content:'look'},{role:'assistant',content:'',tool_calls:[{id:'one',function:{name:'local_screen',arguments:'{"action":"observe"}'}},{id:'two',function:{name:'local_device',arguments:'{}'}}]},{role:'tool',tool_call_id:'one',content:receipt},{role:'tool',tool_call_id:'two',content:receipt}];
+ const frames=new Map([[receipt,image]]);
+ const output=planBody('m',{messages} as any,[],frames).input;
+ expect(output.find(x=>x.call_id==='one'&&x.type==='function_call_output').output).toEqual([{type:'input_text',text:receipt},{type:'input_image',image_url:image,detail:'auto'}]);
+ expect(output.find(x=>x.call_id==='two'&&x.type==='function_call_output').output).toBe(receipt);
+ expect(planBody('m',{messages} as any).input.find(x=>x.call_id==='one'&&x.type==='function_call_output').output).toBe(receipt);
+});
