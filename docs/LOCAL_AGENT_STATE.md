@@ -196,3 +196,7 @@ Field report: cloud chat requested Shizuku screenshot but plus disabled; local_s
 
 
 2026-12-31: user reports 0.6.2 still requires manual screenshots/settings and cannot complete UI tasks independently. Immediate focus: app-scoped screen loop and permission continuation; see docs/POCKETPAL_PROSPECTIVE_DIRECTIONS.md. External training/inference and specialist models recorded as prospective.
+
+
+## 2026-12-31 — 0.6.3-alpha Screen Agent
+User reports 0.6.2 still redirects to settings and asks for manual screenshots rather than solving tasks. Candidate: task-bound single-package read/control sessions, one explicit consent including cloud visibility, guided native Accessibility setup wait (up to 120s), automatic target launch and observation, fresh node actions/Back with post-action inspection, on-demand pixels via SIWC function_call_output (not yet verified provider acceptance), return to chat attempt, release of scope on completion/stop, foreground-task requirement for approved screen sessions, suppress local auto-release and avoid paused JS timer in screen loop. Normal cloud tools retain individual review. Screens with sensitive controls, credentials, payments, OS permissions and consequential actions remain manual; no unrestricted coordinate gestures or cross-app scope. No raw image data in tool journal; latest frame run-local only. Prospective directions saved in docs/POCKETPAL_PROSPECTIVE_DIRECTIONS.md. CI/device tests pending. Full APK versionCode 176 required. See docs/POCKETPAL_063_SCREEN.md.

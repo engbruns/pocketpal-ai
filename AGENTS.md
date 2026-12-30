@@ -29,3 +29,7 @@ Read [POCKETPAL_062_VISION.md](docs/POCKETPAL_062_VISION.md) for attachment, cli
 
 
 Read [prospective directions](docs/POCKETPAL_PROSPECTIVE_DIRECTIONS.md) for Unsloth/Experiential Labs/model routing. Do not mark roadmap items implemented without tests.
+
+
+## Screen Agent checkpoint
+Read [POCKETPAL_063_SCREEN.md](docs/POCKETPAL_063_SCREEN.md). Preserve one explicit bounded app/task consent, native task binding, protected control checks, post-action verification, no passive capture, no pixels in tool logs and no cross-app scope escalation. Do not equate source/CI success with verified Android behavior.
