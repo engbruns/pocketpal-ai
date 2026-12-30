@@ -10,5 +10,5 @@ export function allowedTools(pal:Pal|null|undefined,modes:Modes,local:boolean,cl
  const names=!local&&modes.agent&&cloudDeviceEnabled?[...CLOUD_DEVICE_NAMES,...(modes.web?WEB_NAMES:[])]:[...ordinary,...(modes.agent&&local?LOCAL_NAMES:[]),...(modes.web?WEB_NAMES:[])];
  return [...new Set(names)].filter(n=>toolEnabled(n,capabilities));
 }
-export const RUNTIME_VERSION='0.6.1-alpha';
+export const RUNTIME_VERSION='0.6.2-alpha';
 export const clampTurns=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)?Math.max(3,Math.min(20,Math.round(n))):8;

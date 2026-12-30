@@ -22,3 +22,7 @@ Read [Legacy architecture and roadmap](docs/POCKETPAL_LEGACY_ARCHITECTURE.md) be
 
 ## 0.6.0 demonstration candidate
 Read [ESP32-C3 / Hybrid acceptance checklist](docs/POCKETPAL_060_DEMO.md) before changing the demo path. Preserve the existing permission gates, pinned third-party licenses and explicit distinction between ROM flash verification, main.py readback, boot and physical behavior. Do not claim physical acceptance before user/device evidence.
+
+
+## Vision and Everyday Agent checkpoint
+Read [POCKETPAL_062_VISION.md](docs/POCKETPAL_062_VISION.md) for attachment, clipboard, screen, permission and quota requirements. Keep scope explicit, no background clipboard capture, protected screen bypass or inferred subscription percentages. Preserve ESP/Hybrid baseline and outstanding Reliable Agent/Legacy work.
