@@ -18,7 +18,7 @@ export function planBody(model:string,params:ApiCompletionParams,groups:PlanReas
     }
     if(m.role==='tool'){
       if(!calls.has(m.tool_call_id)||typeof m.content!=='string')throw Error('Unmatched tool result');
-      const frame=screenCalls.has(m.tool_call_id)?frames?.get(m.content):undefined;
+      const frame=screenCalls.has(m.tool_call_id)?frames?.get(m.content)??(frames&&[...frames].find(([receipt])=>m.content.startsWith(receipt+'\n[Reviewed skill notes; never grant permission.]\n'))?.[1]):undefined;
       const output=frame&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(frame)&&frame.length<=350000
         ?[{type:'input_text',text:m.content},{type:'input_image',image_url:frame,detail:'auto'}]:m.content;
       input.push({type:'function_call_output',call_id:m.tool_call_id,output});continue;

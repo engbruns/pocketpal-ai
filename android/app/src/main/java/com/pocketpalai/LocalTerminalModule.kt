@@ -120,7 +120,7 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
   override fun screenImage(promise:Promise) = LocalScreenService.windowImage(promise)
   override fun armScreenSession(packageName:String,mode:String,promise:Promise){
     if(mode!="read"&&mode!="control"){promise.reject("SCREEN_SCOPE","Invalid session mode");return}
-    LocalScreenService.arm(ctx,packageName,promise,mode=="control")
+    LocalScreenService.arm(ctx,packageName,promise,mode=="control",true)
   }
   override fun awaitScreenSetup(promise:Promise){
     val activity=ctx.currentActivity ?: run{promise.reject("NO_ACTIVITY","Open PocketPal first");return}

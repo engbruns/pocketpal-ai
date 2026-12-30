@@ -844,7 +844,8 @@ export const useChatSession = (
     const capabilities={...agentModeStore.capabilities};
     const palTalents=allowedTools(pal,modes,local,cloudAgent,capabilities);
     const inspectionOnly=agentModeStore.approvalMode==='inspect'||explicitReadOnly(message.text??'');
-    const screen=deviceAgent&&capabilities.apps?new ScreenEngine({cloud:cloudAgent,vision:cloudAgent&&modelStore.activeModel?.serverId===CHATGPT_PLAN_SERVER,inspectionOnly,task:message.text??'',model:modelStore.activeModel?.name??'selected model'}):undefined;
+    let prepareScreenRuntime:()=>Promise<void>=async()=>{throw Error('Screen runtime not ready');};
+    const screen=deviceAgent&&capabilities.apps?new ScreenEngine({prepare:()=>prepareScreenRuntime(),cloud:cloudAgent,vision:cloudAgent&&modelStore.activeModel?.serverId===CHATGPT_PLAN_SERVER,inspectionOnly,task:message.text??'',model:modelStore.activeModel?.name??'selected model'}):undefined;
     const defaultWorkspace=agentModeStore.defaultWorkspace;
     const workspaceEngine=new WorkspaceEngine(defaultWorkspace);
     const sharedWorkspaceEngine=new SharedWorkspaceEngine(defaultWorkspace);
@@ -991,12 +992,25 @@ export const useChatSession = (
     const taskId=messageInfo.id.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,120);
     let taskStarted=false;
     let taskPoll:ReturnType<typeof setInterval>|undefined;
+    const screenRuntimeReason='screen-task-'+taskId;
+    let screenRuntimeHeld=false;
+    const startTask=async()=>{
+      if(taskStarted)return;
+      if(!NativeLocalTerminal||lease.signal.aborted)throw Error('Active Android task unavailable');
+      await NativeLocalTerminal.startAgentTask(taskId);taskStarted=true;
+      taskPoll=setInterval(()=>{void NativeLocalTerminal?.agentTaskStatus(taskId).then(raw=>{const state=JSON.parse(raw);if(state.stop_requested)lease.abort();}).catch(()=>{});},750);
+    };
+    prepareScreenRuntime=async()=>{
+      // A user-approved screen session needs a visible cancellable foreground task
+      // even when an old preference disables notifications for ordinary chat.
+      await startTask();
+      if(lease.signal.aborted)throw Error('Cancelled');
+      modelStore.disableAutoRelease(screenRuntimeReason);screenRuntimeHeld=true;
+    };
     try {
       if(deviceAgent&&agentModeStore.foregroundTasks&&NativeLocalTerminal&&!lease.signal.aborted){
-        try{
-          await NativeLocalTerminal.startAgentTask(taskId);taskStarted=true;
-          taskPoll=setInterval(()=>{void NativeLocalTerminal?.agentTaskStatus(taskId).then(raw=>{const state=JSON.parse(raw);if(state.stop_requested)lease.abort();}).catch(()=>{});},750);
-        }catch(e){NativeDevCenter?.record('foreground_task_unavailable');console.warn('Foreground task unavailable; continuing normally',e);}
+        try{await startTask();}
+        catch(e){NativeDevCenter?.record('foreground_task_unavailable');console.warn('Foreground task unavailable; continuing normally',e);}
       }
       const events = runAgent({
         engine:screen&&modelStore.activeModel?.serverId===CHATGPT_PLAN_SERVER?{completion:(params,cb)=>engine.completion({...params,screenFrames:screen.frames} as ApiCompletionParams,cb),stopCompletion:()=>engine.stopCompletion()}:engine,
@@ -1109,7 +1123,13 @@ export const useChatSession = (
         });
 
         if (performance.now() - lastYieldTs >= YIELD_INTERVAL_MS) {
-          await yieldToTouches(lease.signal);
+          // React Native JS timers may pause when PocketPal loses foreground.
+          // During an approved screen session use an asynchronous native round-trip
+          // instead of parking the agent on setTimeout while another app is open.
+          if(screenRuntimeHeld&&NativeLocalTerminal&&taskStarted){
+            const status=JSON.parse(await NativeLocalTerminal.agentTaskStatus(taskId));
+            if(!status.matches||status.stop_requested)lease.abort();
+          }else await yieldToTouches(lease.signal);
           lastYieldTs = performance.now();
         }
 
@@ -1286,6 +1306,7 @@ export const useChatSession = (
       if(screen)try{await screen.finish(!lease.signal.aborted);}catch(e){console.warn('Screen return/cleanup unavailable',e);}
       if(deviceAgent)try{await NativeLocalTerminal?.disarmScreen();}catch(e){console.warn('Screen scope cleanup failed',e);}
       if(taskStarted)try{await NativeLocalTerminal?.finishAgentTask(taskId);}catch(e){console.warn('Foreground cleanup failed',e);}
+      if(screenRuntimeHeld)modelStore.enableAutoRelease(screenRuntimeReason);
     }
     return undone;
   };

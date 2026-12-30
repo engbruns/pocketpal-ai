@@ -25,6 +25,7 @@ internal object LocalAgentTaskControl {
     if(run!=id)return false
     run=null;running=false;stopped=false;return true
   }
+  @Synchronized fun activeRunId():String?=if(stopped)null else run
   fun stopRequested():Boolean=run!=null&&stopped
   @Synchronized fun status(id:String):JSONObject=JSONObject().put("matches",run==id)
     .put("running",run==id&&running).put("stop_requested",run==id&&stopped)

@@ -23,7 +23,7 @@ import java.util.UUID
  * identifiers must be revalidated against the current window before action.
  */
 class LocalScreenService : AccessibilityService() {
-  private data class Scope(val pkg:String,val until:Long,val control:Boolean,val session:String=UUID.randomUUID().toString())
+  private data class Scope(val pkg:String,val until:Long,val control:Boolean,val taskId:String?,val session:String=UUID.randomUUID().toString())
   private data class Target(val path:List<Int>,val signature:String)
   private data class Snapshot(val id:String,val window:Int,val pkg:String,val created:Long,val targets:List<Target>,val nodes:JSONArray)
   private var latest:Snapshot?=null
@@ -49,6 +49,7 @@ class LocalScreenService : AccessibilityService() {
   private fun activeScope():Scope {
     check(!LocalAgentTaskControl.stopRequested()){"Agent task stopped"}
     val s=scope ?: error("No user-armed application scope")
+    if(s.taskId!=null&&LocalAgentTaskControl.activeRunId()!=s.taskId){clearScope();error("Screen task ended")}
     if(SystemClock.elapsedRealtime()>=s.until){clearScope();error("Screen scope expired")}
     return s
   }
@@ -246,13 +247,14 @@ class LocalScreenService : AccessibilityService() {
           .put("remaining_ms",left).put("mode",if(left>0&&s?.control==true)"control" else "read").toString())
       }
     }
-    fun arm(context:Context,pkg:String,promise:Promise,control:Boolean=true){
+    fun arm(context:Context,pkg:String,promise:Promise,control:Boolean=true,taskBound:Boolean=false){
       main.post{
         try{
           val service=instance?:error("Enable the service manually in Android Accessibility settings")
           require(pkg.matches(Regex("[A-Za-z0-9_.]{1,200}"))&&!blocked(pkg,context.packageName)) { "Application scope is not supported" }
           check(context.packageManager.getLaunchIntentForPackage(pkg)!=null) { "Choose exact installed launcher package" }
-          scope=Scope(pkg,SystemClock.elapsedRealtime()+300000L,control);service.latest=null;service.actions=0;service.configureEvents()
+          val task=if(taskBound)LocalAgentTaskControl.activeRunId()?:error("No active user task")else null
+          scope=Scope(pkg,SystemClock.elapsedRealtime()+300000L,control,task);service.latest=null;service.actions=0;service.configureEvents()
           val armed=scope
           main.postDelayed({if(scope==armed)instance?.clearScope()},300000L)
           promise.resolve(JSONObject().put("armed",true).put("package",pkg).put("duration_ms",300000).put("mode",if(control)"control" else "read").toString())

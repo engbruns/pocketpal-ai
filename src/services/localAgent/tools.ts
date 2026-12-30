@@ -268,7 +268,7 @@ export class SharedWorkspaceEngine implements TalentEngine {
     });
   }
 }
-export type ScreenTaskOptions={cloud:boolean;vision:boolean;inspectionOnly:boolean;task:string;model:string};
+export type ScreenTaskOptions={cloud:boolean;vision:boolean;inspectionOnly:boolean;task:string;model:string;prepare:()=>Promise<void>};
 export class ScreenEngine implements TalentEngine {
   readonly name='local_screen';
   // One chat generation only. No grants or pixel data are persisted or shared.
@@ -313,6 +313,8 @@ export class ScreenEngine implements TalentEngine {
         await confirm('Экранный агент — '+args.package,
           (mode==='control'?'Разрешить наблюдение и обычные нажатия, прокрутку и ввод текста':'Разрешить только наблюдение')+' в одном приложении на эту задачу (до 5 минут, максимум 30 действий). '+destination+'\n\nЗадача: '+options.task.slice(0,400)+'\n\nСистемные разрешения, пароли, платежи и опасные действия не автоматизируются. Остановить можно из уведомления или чата.'+setup,ctx.signal);
         check(ctx.signal);
+        await options.prepare();
+        check(ctx.signal);
         if(!status.service_enabled){
           const ready=JSON.parse(await externalWait(NativeLocalTerminal.awaitScreenSetup(),ctx.signal));
           check(ctx.signal);
@@ -321,6 +323,7 @@ export class ScreenEngine implements TalentEngine {
         check(ctx.signal);
         const armed=JSON.parse(await NativeLocalTerminal.armScreenSession(args.package,mode));
         if(!armed.armed||armed.package!==args.package||armed.mode!==mode)throw Error('Android did not confirm requested screen scope');
+        if(ctx.signal.aborted||this.closed){await NativeLocalTerminal.disarmScreen();throw Error('Cancelled');}
         this.target=args.package;this.mode=mode;
         check(ctx.signal);
         const observed=JSON.parse(await externalWait(NativeLocalTerminal.screenOp('open','','',''),ctx.signal));
