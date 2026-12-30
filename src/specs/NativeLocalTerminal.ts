@@ -20,6 +20,7 @@ export interface Spec extends TurboModule {
   runTermux(language: string, source: string): Promise<string>;
   runAutoPie(command: string, input: string): Promise<string>;
   screenStatus(): Promise<string>;
+  screenImage(): Promise<string>;
   armScreen(packageName: string): Promise<string>;
   disarmScreen(): Promise<string>;
   screenOp(action: string, snapshot: string, node: string, value: string): Promise<string>;

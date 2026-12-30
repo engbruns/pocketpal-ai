@@ -117,6 +117,7 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
       } catch(e:Exception) { if(autopie.compareAndSet(call,null))promise.reject("AUTOPIE",e.message,e) }
     }
   }
+  override fun screenImage(promise:Promise) = LocalScreenService.windowImage(promise)
   override fun screenStatus(promise:Promise) = LocalScreenService.status(promise)
   override fun armScreen(packageName:String,promise:Promise) = LocalScreenService.arm(ctx,packageName,promise)
   override fun disarmScreen(promise:Promise) = LocalScreenService.disarm(promise)

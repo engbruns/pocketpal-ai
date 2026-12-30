@@ -16,6 +16,7 @@ class ModeStore {
   foregroundTasks=true;
   capabilities=normalizeCapabilities(undefined);
   savedApprovals:ApprovalScope[]=[];
+  restoreCapabilityDefaults(){if(this.ready){this.capabilities=normalizeCapabilities(undefined);this.foregroundTasks=true;this.cloudDeviceEnabled=true;void this.save();}}
   setCapability(key:Capability,value:boolean){if(this.ready){this.capabilities[key]=value;void this.save();}}
   rememberApproval(scope:ApprovalScope){if(this.ready){this.savedApprovals=normalizeGrants([...this.savedApprovals,scope]);void this.save();}}
   clearApprovals(){this.savedApprovals=[];void this.save();}

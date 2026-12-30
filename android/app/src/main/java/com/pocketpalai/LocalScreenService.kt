@@ -110,6 +110,31 @@ class LocalScreenService : AccessibilityService() {
   private fun json(s:Snapshot):JSONObject = JSONObject().put("snapshot_id",s.id).put("package",s.pkg)
     .put("nodes",s.nodes).put("valid_for_ms",60000)
     .put("note","A snapshot is observed state, not evidence that a requested task is completed")
+  /** Explicit composer action, not an unattended screenshot stream.
+   * Check the selected package, visible window and sensitive nodes both before
+   * and after capture. Protected windows are rejected by the Android API. */
+  private fun image(promise:Promise){
+    check(android.os.Build.VERSION.SDK_INT>=34) { "Window screenshots require Android 14+" }
+    val before=capture()
+    val allowed=activeScope()
+    takeScreenshotOfWindow(before.window,mainExecutor,object:AccessibilityService.TakeScreenshotCallback{
+      override fun onFailure(errorCode:Int){promise.reject("SCREEN_IMAGE","Window capture unavailable (Android error "+errorCode+"); use manual screenshot")}
+      override fun onSuccess(result:AccessibilityService.ScreenshotResult){
+        try {
+          result.hardwareBuffer.use { buffer ->
+            val after=capture()
+            check(activeScope()==allowed&&after.pkg==before.pkg&&after.window==before.window) { "Window or permission changed" }
+            val raw=android.graphics.Bitmap.wrapHardwareBuffer(buffer,result.colorSpace) ?: error("No image")
+            try{
+              val software=raw.copy(android.graphics.Bitmap.Config.ARGB_8888,false) ?: error("No image")
+              try { promise.resolve(LocalAttachmentBridge.saveWindow(this@LocalScreenService,software).put("package",before.pkg).toString()) }
+              finally{software.recycle()}
+            }finally{raw.recycle()}
+          }
+        }catch(e:Exception){promise.reject("SCREEN_IMAGE",e.message,e)}
+      }
+    })
+  }
   private fun apply(action:String,id:String,node:String,value:String,promise:Promise){
     val s=activeScope();val old=latest?:error("Read a fresh snapshot first")
     check(old.id==id&&old.pkg==s.pkg&&SystemClock.elapsedRealtime()-old.created<=60000) { "Stale snapshot; read again" }
@@ -178,6 +203,12 @@ class LocalScreenService : AccessibilityService() {
     fun revokeNow(){main.post{scope=null;instance?.clearScope()}}
     fun disarm(promise:Promise){
       main.post{scope=null;instance?.clearScope();promise.resolve("{\"armed\":false}")}
+    }
+    fun windowImage(promise:Promise){
+      main.post{
+        try{val service=instance?:error("Enable PocketPal Accessibility first");service.image(promise)}
+        catch(e:Exception){promise.reject("SCREEN_IMAGE",e.message,e)}
+      }
     }
     fun operation(action:String,snapshot:String,node:String,value:String,promise:Promise){
       main.post{

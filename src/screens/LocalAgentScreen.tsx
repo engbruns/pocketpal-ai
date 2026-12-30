@@ -102,6 +102,7 @@ export const LocalAgentScreen=observer(()=>{
      <Text variant="titleMedium">Agent capabilities</Text>
      {Object.entries(CAPABILITIES).map(([key,label])=><View key={key} style={styles.counter}><Text style={{flex:1}}>{label}</Text><Switch disabled={locked||!agentModeStore.ready} value={agentModeStore.capabilities[key as Capability]} onValueChange={v=>agentModeStore.setCapability(key as Capability,v)}/></View>)}
      <Text variant="bodySmall">Возможности включены по умолчанию. Выключение ограничивает реальные вызовы инструментов. Отказ останавливает текущую задачу, но не блокирует новый запрос навсегда.</Text>
+     <Button disabled={locked||!agentModeStore.ready} onPress={()=>agentModeStore.restoreCapabilityDefaults()}>Включить все возможности по умолчанию</Button>
      <Text variant="bodySmall">Сохранённые разрешения: {agentModeStore.savedApprovals.join(', ')||'нет'}</Text>
      <Button disabled={locked||!agentModeStore.savedApprovals.length} onPress={()=>agentModeStore.clearApprovals()}>Сбросить сохранённые разрешения</Button>
    </Card.Content></Card>
@@ -243,7 +244,7 @@ export const LocalAgentScreen=observer(()=>{
    {section('УПРАВЛЕНИЕ ПРИЛОЖЕНИЯМИ')}
    <Card mode="outlined"><Card.Content style={styles.gap}>
      <Text variant="titleMedium">Accessibility (экспериментально)</Text>
-     <Text variant="bodySmall">Разрешение Android включается только вручную. Затем выберите точный package одного приложения (для первого теста — калькулятор). Агент сможет читать видимые узлы и нажимать их в течение пяти минут, не выходя из выбранного приложения. Завершение задачи отзывает доступ. Не используйте для паролей, оплаты или системных разрешений.</Text>
+     <Text variant="bodySmall">Разрешение Android включается только вручную. Затем выберите точный package одного приложения (для первого теста — калькулятор). Агент сможет читать видимые узлы и подтверждённые действия в течение пяти минут, в том числе в видимом втором окне. На Android 14+ можно вручную прикрепить снимок выбранного окна через «+». Защищённые окна не захватываются. Завершение задачи отзывает доступ. Не используйте для паролей, оплаты или системных разрешений.</Text>
      <Button disabled={locked||!NativeLocalTerminal} onPress={()=>void nativeAction(async()=>{await NativeLocalTerminal?.openAccessibilitySettings();})}>Открыть настройки Accessibility</Button>
      <TextInput label="Package приложения" mode="outlined" autoCorrect={false} autoCapitalize="none" value={screenPackage} onChangeText={setScreenPackage} editable={!locked}/>
      <Button disabled={locked||!screenPackage.trim()||!NativeLocalTerminal} onPress={()=>Alert.alert('Разрешить управление одним приложением?',screenPackage+'\nЧтение интерфейса, нажатия, прокрутка и ввод текста на пять минут; до окончания ближайшей задачи.',[{text:'Отмена',style:'cancel'},{text:'Разрешить',onPress:()=>void nativeAction(async()=>{if(NativeLocalTerminal)setScreenState(await NativeLocalTerminal.armScreen(screenPackage.trim()));})}])}>Разрешить на одну задачу</Button>

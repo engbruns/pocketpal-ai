@@ -388,6 +388,19 @@ export const ChatInput = observer(
         setSelectedImages([...selectedImages,result.uri]);
       }catch(e){Alert.alert('Clipboard',e instanceof Error?e.message:String(e));}
     };
+    const handleWindowImage=async()=>{
+      setShowImageUploadMenu(false);
+      try{
+        if(!NativeLocalTerminal?.screenImage)throw Error('Install the full updated Android APK');
+        if(!agentModeStore.capabilities.apps)throw Error('Android apps capability disabled');
+        if(selectedImages.length>=5)throw Error('Select at most five images per message');
+        const status=JSON.parse(await NativeLocalTerminal.screenStatus());
+        if(!status.service_enabled||!status.armed)throw Error('Enable Accessibility and choose an app in Agent settings, then keep it visible in split screen or floating window.');
+        const result=JSON.parse(await NativeLocalTerminal.screenImage());
+        if(typeof result.uri!=='string')throw Error('Window capture failed');
+        setSelectedImages([...selectedImages,result.uri]);
+      }catch(e){Alert.alert('Screen',e instanceof Error?e.message:String(e));}
+    };
     const handleImportText=async()=>{
       setShowImageUploadMenu(false);
       modelStore.disableAutoRelease('attachment-picker');
@@ -625,6 +638,7 @@ export const ChatInput = observer(
                     />
                     {NativeLocalTerminal?.pasteImage&&isVisionEnabled?<Menu.Item label={ru?'Вставить изображение':'Paste image'} icon="clipboard-outline" onPress={handlePasteImage}/>:null}
                     {NativeLocalTerminal?.readTextAttachment?<Menu.Item label={ru?'Файл (текст в сообщение)':'File (import text)'} icon="paperclip" onPress={handleImportText}/>:null}
+                    {NativeLocalTerminal?.screenImage&&isVisionEnabled&&agentModeStore.capabilities.apps?<Menu.Item label={ru?'Снимок выбранного приложения':'Capture selected app'} icon="monitor" onPress={handleWindowImage}/>:null}
                   </Menu>
                 )}
 
