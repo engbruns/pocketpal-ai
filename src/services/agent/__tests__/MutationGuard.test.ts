@@ -33,4 +33,5 @@ it('allows user-confirmed read scope and observation in inspection, never contro
  expect(inspectionCall(make('request_scope','control'))).toBe(false);
  expect(inspectionCall(make('observe'))).toBe(true);
  expect(inspectionCall(make('click'))).toBe(false);
+ expect(inspectionCall(make('back'))).toBe(false);
 });

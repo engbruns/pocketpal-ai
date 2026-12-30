@@ -50,4 +50,6 @@ it('attaches only a current run-owned image to the matching screen observation, 
  expect(output.find(x=>x.call_id==='one'&&x.type==='function_call_output').output).toEqual([{type:'input_text',text:receipt},{type:'input_image',image_url:image,detail:'auto'}]);
  expect(output.find(x=>x.call_id==='two'&&x.type==='function_call_output').output).toBe(receipt);
  expect(planBody('m',{messages} as any).input.find(x=>x.call_id==='one'&&x.type==='function_call_output').output).toBe(receipt);
+ frames.clear();
+ expect(planBody('m',{messages} as any,[],frames).input.find(x=>x.call_id==='one'&&x.type==='function_call_output').output).toBe(receipt);
 });

@@ -278,14 +278,14 @@ export class ScreenEngine implements TalentEngine {
   private closed=false;
   constructor(private readonly options?:ScreenTaskOptions){}
   toToolDefinition(){
-    return schema(this.name,'Operate one explicitly approved Android application for the current task. First discover exact package via local_android apps; request_scope(package,mode=read or control) shows setup instructions, waits for Android permission if needed, opens the selected app and returns observed nodes. Once approved, continue without repeated prompts for ordinary scoped actions. snapshot reads nodes; observe returns a current screenshot to a compatible vision engine plus nodes; on unsupported engines use snapshot. click/long_click/set_text/scroll_forward/scroll_backward require exact fresh snapshot_id/node_id. Verify actual post-action state. If window unavailable, ask to open selected app/split screen, then snapshot. return closes scope and brings chat back; normally done automatically when task finishes. Never attempt credentials, system permission dialogs, transactions, consequential actions or another app. Do not claim completion from accepted action alone.',
-      {action:enumArg(['status','request_scope','snapshot','observe','click','long_click','set_text','scroll_forward','scroll_backward','return']),package:text,mode:enumArg(['read','control']),snapshot_id:text,node_id:text,value:text});
+    return schema(this.name,'Operate one explicitly approved Android application for the current task. First discover exact package via local_android apps; request_scope(package,mode=read or control) shows setup instructions, waits for Android permission if needed, opens the selected app and returns observed nodes. Once approved, continue without repeated prompts for ordinary scoped actions. snapshot reads nodes; observe returns a current screenshot to a compatible vision engine plus nodes; on unsupported engines use snapshot. click/long_click/set_text/scroll_forward/scroll_backward require exact fresh snapshot_id/node_id. back requires a fresh snapshot_id and selected app focus; if Back exits the approved app, stop. Verify actual post-action state. If window unavailable, ask to open selected app/split screen, then snapshot. return closes scope and brings chat back; normally done automatically when task finishes. Never attempt credentials, system permission dialogs, transactions, consequential actions or another app. Do not claim completion from accepted action alone.',
+      {action:enumArg(['status','request_scope','snapshot','observe','click','long_click','set_text','scroll_forward','scroll_backward','back','return']),package:text,mode:enumArg(['read','control']),snapshot_id:text,node_id:text,value:text});
   }
-  async finish(returnToChat:boolean){
+  async finish(returnToChat:boolean):Promise<Record<string,unknown>>{
     this.frames.clear();
     const target=this.target;this.target=undefined;this.closed=true;
-    if(!target||!NativeLocalTerminal)return;
-    try{if(returnToChat)await NativeLocalTerminal.screenOp('return','','','');}
+    if(!target||!NativeLocalTerminal)return {status:'no_scope'};
+    try{return returnToChat?JSON.parse(await NativeLocalTerminal.screenOp('return','','','')):{status:'closed'};}
     finally{await NativeLocalTerminal.disarmScreen();}
   }
   execute(args:Record<string,unknown>,ctx?:TalentExecuteContext){
@@ -335,8 +335,8 @@ export class ScreenEngine implements TalentEngine {
       if(!active.service_enabled||!active.armed||active.package!==this.target||active.mode!==this.mode)throw Error('Screen scope expired, revoked or changed; no action performed');
       check(ctx.signal);
       if(args.action==='return'){
-        await this.finish(true);
-        return ok({status:'return_requested',scope_closed:true,note:'Chat foreground restoration depends on Android. No further screen operations in this task.'});
+        const returned=await this.finish(true);
+        return ok({...returned,scope_closed:true,note:'No further screen operations in this task.'});
       }
       if(args.action==='snapshot')return ok(JSON.parse(await NativeLocalTerminal.screenOp('snapshot','','','')));
       if(args.action==='observe'){
@@ -351,12 +351,12 @@ export class ScreenEngine implements TalentEngine {
       }
       if(this.mode!=='control'||options.inspectionOnly)throw Error('Observation-only scope; no action performed');
       const action=String(args.action??'');
-      if(!['click','long_click','set_text','scroll_forward','scroll_backward'].includes(action)||
-         typeof args.snapshot_id!=='string'||typeof args.node_id!=='string')throw new Error('Read snapshot and choose exact node');
+      if(!['click','long_click','set_text','scroll_forward','scroll_backward','back'].includes(action)||
+         typeof args.snapshot_id!=='string'||(action!=='back'&&typeof args.node_id!=='string'))throw new Error('Read snapshot and choose exact node (Back only requires snapshot id)');
       const value=action==='set_text'?args.value:'';
       if(typeof value!=='string'||value.length>500)throw new Error('Expected short non-sensitive text');
       this.frames.clear();
-      const result=JSON.parse(await NativeLocalTerminal.screenOp(action,args.snapshot_id,args.node_id,value));
+      const result=JSON.parse(await NativeLocalTerminal.screenOp(action,args.snapshot_id,typeof args.node_id==='string'?args.node_id:'',value));
       check(ctx.signal);
       if(result.status==='unknown')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Action accepted but screen outcome unknown. Verify manually; do not replay.',errorCode:'external_unknown'};
       if(result.status!=='observed')return {type:'error',summary:wrapUntrusted(JSON.stringify(result)),errorMessage:'Screen action not accepted.'};

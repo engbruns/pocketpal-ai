@@ -196,7 +196,30 @@ class LocalScreenService : AccessibilityService() {
     val intent=packageManager.getLaunchIntentForPackage(packageName)?:error("Chat launcher unavailable")
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     startActivity(intent)
-    promise.resolve("{\"status\":\"return_requested\"}")
+    val deadline=SystemClock.elapsedRealtime()+5000L
+    fun poll(){
+      val visible=rootInActiveWindow?.packageName?.toString()==packageName||
+        windows.any{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION&&it.root?.packageName?.toString()==packageName&&it.root?.isVisibleToUser==true}
+      if(visible){promise.resolve("{\"status\":\"chat_visible\"}");return}
+      if(scope==s&&!LocalAgentTaskControl.stopRequested()&&SystemClock.elapsedRealtime()<deadline)
+        main.postDelayed({poll()},250L)
+      else promise.resolve("{\"status\":\"return_unverified\",\"note\":\"Use the active task notification to return to PocketPal if necessary.\"}")
+    }
+    main.postDelayed({poll()},350L)
+  }
+  private fun back(id:String,promise:Promise){
+    val s=activeScope();check(s.control){"Session permits observation only"};check(actions<30){"Screen action budget exhausted"}
+    val old=latest?:error("Read a fresh snapshot first")
+    check(old.id==id&&old.pkg==s.pkg&&SystemClock.elapsedRealtime()-old.created<=60000){"Stale snapshot; read again"}
+    // BACK is permitted only with the approved application in the active window.
+    // It may leave the app; in that case we never inspect the next package.
+    val active=rootInActiveWindow?:error("No active application")
+    check(active.packageName?.toString()==s.pkg&&active.windowId==old.window){"Selected application must have focus for Back"}
+    val current=capture()
+    check(current.window==old.window){"Window changed; read again"}
+    latest=null;actions++
+    if(!performGlobalAction(GLOBAL_ACTION_BACK)){promise.resolve("{\"status\":\"failed\",\"action_accepted\":false}");return}
+    main.postDelayed({afterAction(s,promise,SystemClock.elapsedRealtime()+3500L)},350L)
   }
   private fun apply(action:String,id:String,node:String,value:String,promise:Promise){
     val s=activeScope();check(s.control){"Session permits observation only"};check(actions<30){"Screen action budget exhausted"}
@@ -211,7 +234,7 @@ class LocalScreenService : AccessibilityService() {
     var n=root(s)
     for(index in target.path)n=n.getChild(index)?:error("Node no longer exists")
     check(n.windowId==old.window&&signature(n)==target.signature&&n.isVisibleToUser&&n.isEnabled&&!sensitive(n)) { "Node changed or is unavailable" }
-    check(!consequential(n)){"This control needs manual confirmation outside screen automation; no action performed"}
+    if(action in setOf("click","long_click","set_text"))check(!consequential(n)){"This control needs manual confirmation outside screen automation; no action performed"}
     val code=when(action){
       "click"-> {check(n.isClickable);AccessibilityNodeInfo.ACTION_CLICK}
       "long_click"->{check(n.isLongClickable);AccessibilityNodeInfo.ACTION_LONG_CLICK}
@@ -280,6 +303,7 @@ class LocalScreenService : AccessibilityService() {
             "observe"->service.image(promise,true)
             "open"->service.openSelected(promise)
             "return"->service.returnChat(promise)
+            "back"->service.back(snapshot,promise)
             else->service.apply(action,snapshot,node,value,promise)
           }
         }catch(e:Exception){promise.reject("SCREEN",e.message,e)}
