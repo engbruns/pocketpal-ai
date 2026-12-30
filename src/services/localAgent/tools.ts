@@ -271,14 +271,22 @@ export class SharedWorkspaceEngine implements TalentEngine {
 export class ScreenEngine implements TalentEngine {
   readonly name='local_screen';
   toToolDefinition(){
-    return schema(this.name,'Inspect a user-armed Android app and act on exact nodes in its current snapshot. Read snapshot first. Each action requires fresh snapshot id and node id. Never handle credentials, payments or system permissions. Action accepted is not task verification.',
-      {action:enumArg(['status','snapshot','click','long_click','set_text','scroll_forward','scroll_backward']),snapshot_id:text,node_id:text,value:text});
+    return schema(this.name,'Inspect a user-armed Android app and act on exact nodes in its current snapshot. If status is disabled or unarmed, use request_scope with exact installed package from local_android apps; this requests user consent and opens Android settings if required. After the user enables the service, request scope again. Never claim access before status verifies it. Read snapshot first. Each action requires fresh snapshot id and node id. Never handle credentials, payments or system permissions. Action accepted is not task verification.',
+      {action:enumArg(['status','request_scope','snapshot','click','long_click','set_text','scroll_forward','scroll_backward']),package:text,snapshot_id:text,node_id:text,value:text});
   }
   execute(args:Record<string,unknown>,ctx?:TalentExecuteContext){
     return serial(async()=>{
       check(ctx?.signal);
       if(!NativeLocalTerminal)throw new Error('Screen adapter unavailable');
       if(args.action==='status')return ok(JSON.parse(await NativeLocalTerminal.screenStatus()));
+      if(args.action==='request_scope'){
+        if(typeof args.package!=='string'||!/^[A-Za-z0-9_.]{1,200}$/.test(args.package))throw Error('Choose exact package from local_android apps');
+        await confirm('Доступ к интерфейсу',args.package+'\nОткрыть доступ на одну задачу (до 5 минут)? Чтение видимых узлов и отдельно подтверждаемые действия; Android разрешение остаётся ручным.',ctx?.signal);
+        check(ctx?.signal);
+        const status=JSON.parse(await NativeLocalTerminal.screenStatus());
+        if(!status.service_enabled){await NativeLocalTerminal.openAccessibilitySettings();return ok({status:'setup_required',note:'Enable PocketPal accessibility in Android, return to PocketPal, then request scope again. No screen data read.'});}
+        return ok(JSON.parse(await NativeLocalTerminal.armScreen(args.package)));
+      }
       if(args.action==='snapshot')return ok(JSON.parse(await NativeLocalTerminal.screenOp('snapshot','','','')));
       const action=String(args.action??'');
       if(!['click','long_click','set_text','scroll_forward','scroll_backward'].includes(action)||

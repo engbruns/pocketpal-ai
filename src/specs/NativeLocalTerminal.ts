@@ -2,6 +2,9 @@ import type {TurboModule} from 'react-native';
 import {Platform, TurboModuleRegistry} from 'react-native';
 export interface Spec extends TurboModule {
   runtimeInfo(): Promise<string>;
+  preparePlanImage(uri:string):Promise<string>;
+  pasteImage():Promise<string>;
+  readTextAttachment(uri:string):Promise<string>;
   chatGptPlan(action:string,payload:string):Promise<string>;
   cancelChatGptPlan():Promise<string>;
   execute(command: string): Promise<string>;

@@ -17,10 +17,34 @@ export async function planModels():Promise<RemoteModelInfo[]>{
 export class ChatGPTPlanCompletionEngine implements CompletionEngine{
   private stopped=false;
   private groups:PlanReasoningGroup[]=[];
+  private imageCache=new Map<string,string>();
   constructor(private readonly model:string,private readonly registration:string){}
   async completion(params:ApiCompletionParams,callback?:(data:CompletionStreamData)=>void):Promise<CompletionResult>{
     this.stopped=false;
-    const body=planBody(this.model,params,this.groups);
+    // Only explicit user composer/history attachments; never tool-provided paths.
+    const messages=await Promise.all((params.messages??[]).map(async message=>{
+      if(!Array.isArray(message.content))return message;
+      if(message.role!=='user')throw Error('Only user attachments can contain images');
+      const parts=await Promise.all(message.content.map(async (part:any)=>{
+        if(part.type!=='image_url')return part;
+        const uri=part.image_url?.url;
+        if(typeof uri!=='string')throw Error('Invalid image attachment');
+        let url=this.imageCache.get(uri);
+        if(!url){
+          if(!NativeLocalTerminal?.preparePlanImage)throw Error('Update the full Android APK to send images');
+          const result=JSON.parse(await NativeLocalTerminal.preparePlanImage(uri));
+          if(typeof result.data_url!=='string')throw Error('Cannot prepare selected image');
+          url=result.data_url as string;
+          if(this.imageCache.size>=5)this.imageCache.delete(this.imageCache.keys().next().value!);
+          this.imageCache.set(uri,url);
+        }
+        return {...part,image_url:{url}};
+      }));
+      return {...message,content:parts};
+    }));
+    if(this.stopped)return {text:'',content:'',interrupted:true};
+    const body=planBody(this.model,{...params,messages} as ApiCompletionParams,this.groups);
+    if(JSON.stringify(body).length>2*1024*1024)throw Error('Chat with attachments exceeds 2 MiB request limit. Start a new chat or use fewer images.');
     const response=await planRequest<any>('response',{registration:this.registration,body});
     planUsageStore.record(response?.usage);
     if(this.stopped)return {text:'',content:'',interrupted:true};
@@ -31,5 +55,5 @@ export class ChatGPTPlanCompletionEngine implements CompletionEngine{
     callback?.({content:result.content,accumulated_text:result.content,tool_calls:result.tool_calls});
     return result;
   }
-  async stopCompletion(){this.stopped=true;this.groups=[];await cancelPlan();}
+  async stopCompletion(){this.stopped=true;this.groups=[];this.imageCache.clear();await cancelPlan();}
 }

@@ -1280,7 +1280,7 @@ export const useChatSession = (
     } finally {
       if(taskPoll!==undefined)clearInterval(taskPoll);
       if(taskStarted)try{await NativeLocalTerminal?.finishAgentTask(taskId);}catch(e){console.warn('Foreground cleanup failed',e);}
-      if(modes.agent&&local)try{await NativeLocalTerminal?.disarmScreen();}catch(e){console.warn('Screen scope cleanup failed',e);}
+      if(deviceAgent)try{await NativeLocalTerminal?.disarmScreen();}catch(e){console.warn('Screen scope cleanup failed',e);}
     }
     return undone;
   };

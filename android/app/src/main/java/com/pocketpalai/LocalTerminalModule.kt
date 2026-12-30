@@ -29,6 +29,20 @@ class LocalTerminalModule(private val ctx: ReactApplicationContext) : NativeLoca
       }
     }
   }
+  override fun preparePlanImage(uri:String,promise:Promise) = background(promise) { LocalAttachmentBridge.dataUrl(ctx,uri) }
+  override fun readTextAttachment(uri:String,promise:Promise) = background(promise) { LocalAttachmentBridge.readText(ctx,uri) }
+  override fun pasteImage(promise:Promise) {
+    Handler(Looper.getMainLooper()).post {
+      try {
+        val activity=ctx.currentActivity ?: error("Open PocketPal first")
+        check(activity.hasWindowFocus()) { "Focus PocketPal before pasting" }
+        val clipboard=ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val clip=clipboard.primaryClip ?: error("Clipboard is empty")
+        val uri=(0 until clip.itemCount).mapNotNull{clip.getItemAt(it).uri}.firstOrNull{it.scheme=="content" && ctx.contentResolver.getType(it)?.startsWith("image/")==true} ?: error("No accessible image in clipboard; use gallery")
+        background(promise){LocalAttachmentBridge.copyImage(ctx,uri.toString())}
+      }catch(e:Exception){promise.reject("ATTACHMENT",e.message,e)}
+    }
+  }
   override fun cancelChatGptPlan(promise:Promise){chatGptPlan.cancel();promise.resolve("{}")}
   private val workspace = LocalWorkspaceBridge(ctx)
   private val picker = AtomicReference<Promise?>(null)

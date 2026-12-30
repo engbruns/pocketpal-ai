@@ -13,7 +13,7 @@ class ModeStore {
   maxTurns=8;
   approvalMode:ApprovalMode='manual';
   memoryEnabled=true;
-  foregroundTasks=false;
+  foregroundTasks=true;
   capabilities=normalizeCapabilities(undefined);
   savedApprovals:ApprovalScope[]=[];
   setCapability(key:Capability,value:boolean){if(this.ready){this.capabilities[key]=value;void this.save();}}
@@ -52,7 +52,7 @@ class ModeStore {
         this.hybridWorkerModelId=typeof data.hybridWorkerModelId==='string'?data.hybridWorkerModelId:'';
         this.approvalMode=normalizeApprovalMode(data.approvalMode);
         this.memoryEnabled=data.memoryEnabled!==false;
-        this.foregroundTasks=data.foregroundTasks===true;
+        this.foregroundTasks=data.foregroundTasks!==false;
         this.defaultWorkspace=normalizeWorkspace(data.defaultWorkspace);
         this.consultMode=data.consultMode==='local'||data.consultMode==='remote'?data.consultMode:'off';
         this.consultModel=typeof data.consultModel==='string'?data.consultModel:'';

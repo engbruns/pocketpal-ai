@@ -84,7 +84,9 @@ export function resolveModelCaps(
         positive(confirmed.contextLength) ?? positive(listed?.contextLength),
       // The session axis reads the probe alone: a listed value describes how
       // the server is configured, never what the live session can do.
-      visionActive: isActiveModel && confirmed.supportsVision === true,
+      // SIWC transport can attempt selected images; the list endpoint does not
+      // advertise per-model support. Keep the declared axis unknown until verified.
+      visionActive: isActiveModel && (confirmed.supportsVision === true || (model.serverId==='chatgpt-plan'&&confirmed.supportsVision!==false&&listed?.supportsVision!==false)),
       effectiveContextLength: isActiveModel
         ? positive(confirmed.contextLength)
         : undefined,

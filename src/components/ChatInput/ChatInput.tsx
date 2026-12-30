@@ -10,6 +10,8 @@ import {
   ScrollView,
   Image,
 } from 'react-native';
+import NativeLocalTerminal from '../../specs/NativeLocalTerminal';
+import {pick} from '@react-native-documents/picker';
 import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
 import {useCameraPermission} from 'react-native-vision-camera';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
@@ -251,7 +253,7 @@ export const ChatInput = observer(
     };
 
     const handleSend = () => {
-      const trimmedValue = value.trim();
+      const trimmedValue = value.trim() || (selectedImages.length>0?(uiStore.language==='ru'?'Изображение':'Image'):'');
       if (trimmedValue) {
         // Check if model is loaded before sending
         if (!hasActiveModel) {
@@ -323,7 +325,7 @@ export const ChatInput = observer(
           result.assets.length > 0 &&
           result.assets[0].uri
         ) {
-          const newImages = [...selectedImages, result.assets[0].uri];
+          const newImages = [...selectedImages, result.assets[0].uri].slice(0,5);
           setSelectedImages(newImages);
         }
         setShowImageUploadMenu(false);
@@ -358,7 +360,7 @@ export const ChatInput = observer(
             .map(asset => asset.uri as string);
 
           if (newUris.length > 0) {
-            const newImages = [...selectedImages, ...newUris];
+            const newImages = [...selectedImages, ...newUris].slice(0,5);
             setSelectedImages(newImages);
           }
         }
@@ -373,6 +375,32 @@ export const ChatInput = observer(
         // Re-enable auto-release after gallery operation
         modelStore.enableAutoRelease('image-gallery');
       }
+    };
+
+    // User-initiated foreground clipboard access, no polling or passive collection.
+    const handlePasteImage=async()=>{
+      setShowImageUploadMenu(false);
+      try{
+        if(!NativeLocalTerminal?.pasteImage)throw Error('Install the full updated Android APK');
+        if(selectedImages.length>=5)throw Error('Select at most five images per message');
+        const result=JSON.parse(await NativeLocalTerminal.pasteImage());
+        if(typeof result.uri!=='string')throw Error('No accessible image in clipboard');
+        setSelectedImages([...selectedImages,result.uri]);
+      }catch(e){Alert.alert('Clipboard',e instanceof Error?e.message:String(e));}
+    };
+    const handleImportText=async()=>{
+      setShowImageUploadMenu(false);
+      modelStore.disableAutoRelease('attachment-picker');
+      try{
+        if(!NativeLocalTerminal?.readTextAttachment)throw Error('Install the full updated Android APK');
+        const [file]=await pick({allowMultiSelection:false,type:['text/*','application/json','application/xml']});
+        if(!file)return;
+        const result=JSON.parse(await NativeLocalTerminal.readTextAttachment(file.uri));
+        if(typeof result.text!=='string')throw Error('Text import failed');
+        // Explicit preview in the editable draft, not automatic upload.
+        handleChangeText(value+'\n\n[Imported file: '+(file.name??'text').replace(/[\r\n]/g,' ') +']\n'+result.text+'\n[End imported file]');
+      }catch(e){if((e as {code?:string})?.code!=='OPERATION_CANCELED')Alert.alert('File',e instanceof Error?e.message:String(e));}
+      finally{modelStore.enableAutoRelease('attachment-picker');}
     };
 
     // Remove an image from the selection
@@ -393,9 +421,9 @@ export const ChatInput = observer(
       !isStopVisible &&
       user &&
       !isVideoCapable && // Hide send button for video-capable pals
-      (sendButtonVisibilityMode === 'always' || value.trim());
+      (sendButtonVisibilityMode === 'always' || value.trim() || selectedImages.length>0);
     const isSendButtonEnabled =
-      value.trim().length > 0 && hasActiveModel && !isStopping;
+      (value.trim().length > 0 || selectedImages.length>0) && hasActiveModel && !isStopping;
     const isVoiceModeButtonVisible =
       !!onVoicePress &&
       voiceModeStore.supported &&
@@ -410,7 +438,7 @@ export const ChatInput = observer(
     const onSurfaceColor = currentActivePal?.color?.[0] || theme.colors.text;
     const onSurfaceColorVariant = onSurfaceColor + '55'; // for disabled state or placeholder text
     // // Plus button state
-    const isPlusButtonEnabled = !isStreaming && isVisionEnabled;
+    const isPlusButtonEnabled = !isStreaming && !isStopVisible && (isVisionEnabled || !!NativeLocalTerminal?.readTextAttachment);
     const plusColor = isPlusButtonEnabled
       ? onSurfaceColor
       : onSurfaceColorVariant;
@@ -588,13 +616,15 @@ export const ChatInput = observer(
                     <Menu.Item
                       label={l10n.camera?.takePhoto || 'Camera'}
                       icon="camera"
-                      onPress={handleTakePhoto}
+                      onPress={()=>isVisionEnabled?void handleTakePhoto():Alert.alert('Image','Select a vision-capable model first')}
                     />
                     <Menu.Item
                       label={l10n.common?.gallery || 'Gallery'}
                       icon="image"
-                      onPress={handleSelectImages}
+                      onPress={()=>isVisionEnabled?void handleSelectImages():Alert.alert('Image','Select a vision-capable model first')}
                     />
+                    {NativeLocalTerminal?.pasteImage&&isVisionEnabled?<Menu.Item label={ru?'Вставить изображение':'Paste image'} icon="clipboard-outline" onPress={handlePasteImage}/>:null}
+                    {NativeLocalTerminal?.readTextAttachment?<Menu.Item label={ru?'Файл (текст в сообщение)':'File (import text)'} icon="paperclip" onPress={handleImportText}/>:null}
                   </Menu>
                 )}
 

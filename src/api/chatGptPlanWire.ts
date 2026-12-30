@@ -20,7 +20,17 @@ export function planBody(model:string,params:ApiCompletionParams,groups:PlanReas
       input.push({type:'function_call_output',call_id:m.tool_call_id,output:m.content});continue;
     }
     if(m.role!=='user'&&m.role!=='assistant')throw Error('Unsupported ChatGPT plan message');
-    if(typeof m.content!=='string'&&m.content!==null&&m.content!==undefined)throw Error('ChatGPT plan alpha supports text only');
+    if(Array.isArray(m.content)){
+      if(m.role!=='user'||m.tool_calls?.length)throw Error('Only user image attachments are supported');
+      const content=m.content.map((part:any)=>{
+        if(part.type==='text'&&typeof part.text==='string')return {type:'input_text',text:part.text};
+        if(part.type==='image_url'&&typeof part.image_url?.url==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(part.image_url.url)&&part.image_url.url.length<=350000)
+          return {type:'input_image',image_url:part.image_url.url,detail:'auto'};
+        throw Error('Unsupported or unprepared image attachment');
+      });
+      if(content.length)input.push({role:'user',content});continue;
+    }
+    if(typeof m.content!=='string'&&m.content!==null&&m.content!==undefined)throw Error('Unsupported message content');
     if(m.role==='assistant'&&m.tool_calls?.length){
       const group=groups.find(g=>g.prefix===JSON.stringify(input)&&g.calls===JSON.stringify(m.tool_calls.map((tc:any)=>[tc.id,tc.function?.name,tc.function?.arguments])));
       if(group)input.push(...group.items);

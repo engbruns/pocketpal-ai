@@ -52,9 +52,13 @@ class LocalScreenService : AccessibilityService() {
     return s
   }
   private fun root(s:Scope):AccessibilityNodeInfo {
-    val n=rootInActiveWindow ?: error("No accessible foreground window")
-    check(n.packageName?.toString()==s.pkg) { "Foreground package is not the selected application; switch back manually" }
-    return n
+    val active=rootInActiveWindow
+    if(active!=null&&active.packageName?.toString()==s.pkg)return active
+    // Select only the unique visible application window of the armed package.
+    val candidates=windows.filter{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION}
+        .mapNotNull{it.root}.filter{it.packageName?.toString()==s.pkg&&it.isVisibleToUser}
+    check(candidates.size==1) { "Selected application has no unique visible accessible window; open it in split screen or focus it" }
+    return candidates.single()
   }
   private fun sensitive(n:AccessibilityNodeInfo):Boolean {
     if(n.isPassword)return true
